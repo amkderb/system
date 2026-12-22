@@ -1,4 +1,4 @@
-name: Apply System 1.0
+name: Apply System 1.0 source
 
 on:
   workflow_dispatch:
@@ -16,10 +16,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           mkdir -p /tmp/up
-          gh release download latest --repo "${{ github.repository }}" --pattern system-src-1.tar.gz --dir /tmp/up --clobber
-          tar xzf /tmp/up/system-src-1.tar.gz -C .
+          gh release download latest --repo "${{ github.repository }}" --pattern system-src-3.tar.gz --dir /tmp/up --clobber
+          tar xzf /tmp/up/system-src-3.tar.gz -C .
       - name: Remove this workflow
-        run: rm -f .github/workflows/apply1.yml
+        run: rm -f .github/workflows/apply2.yml
       - name: Commit and push
         run: |
           git config user.name "github-actions[bot]"
