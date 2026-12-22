@@ -296,11 +296,13 @@ sleep 1
 tap_text "LOG SET" exact || true
 sleep 2
 kb_off
+sleep 1
 dump_ui 05b-set-logged
 check "train set 1" "SET 1" "$OUT/05b-set-logged.xml"
-tap_text "FINISH WORKOUT" exact || true
+tap_scroll "FINISH WORKOUT" 4 || true
 sleep 3
 kb_off
+sleep 1
 shot 06-levelup 1
 dump_ui 06-levelup
 if grep -q "LEVEL UP\|RANK UP" "$OUT/06-levelup.xml"; then echo "arise level up: YES" >> "$OUT/checks.txt"; else echo "arise level up: NO" >> "$OUT/checks.txt"; fi
@@ -320,9 +322,12 @@ sleep 2
 kb_off
 dump_ui 06b-cardio-set
 check "cardio set logged" "20 min" "$OUT/06b-cardio-set.xml"
-tap_text "FINISH WORKOUT" exact || true
+tap_scroll "FINISH WORKOUT" 4 || true
 sleep 3
 kb_off
+sleep 1
+dump_ui last
+if grep -qF "TAP TO CONTINUE" "$OUT/last.xml"; then tap_text "TAP TO CONTINUE" exact || true; sleep 2; fi
 shot 06c-after-cardio 1
 # timer
 tap_scroll "START TIMER" 5 || true
@@ -332,6 +337,7 @@ check "timer running" "STOP TIMER" "$OUT/06d-timer-run.xml"
 tap_text "STOP TIMER" exact || true
 sleep 1
 kb_off
+sleep 1
 for _i in 1 2 3 4; do
   adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 26 / 100)) 300 || true
   sleep 1
@@ -380,6 +386,8 @@ shot 09c-gate-cleared 1
 dump_ui 09c-gate-cleared
 if [ "$GATE_OK" = "1" ]; then echo "gate cleared and counted: YES" >> "$OUT/checks.txt"; else echo "gate cleared and counted: NO" >> "$OUT/checks.txt"; fi
 check "gate history row" "E- GATE · 1 MIN" "$OUT/09c-gate-cleared.xml"
+dump_ui last
+if grep -qF "TAP TO CONTINUE" "$OUT/last.xml"; then tap_text "TAP TO CONTINUE" exact || true; sleep 2; fi
 
 # ---------- 7. armory ----------
 tap_text "ARMORY" exact || true
@@ -399,7 +407,7 @@ else
   echo "armory rust dagger owned: NO" >> "$OUT/checks.txt"
 fi
 scroll_top
-tap_scroll "equip Rusty Dagger" 4 || true
+tap_scroll "equip Rusty Dagger" 8 || true
 sleep 2
 shot 10c-armory-equipped 1
 dump_ui 10c-armory-equipped
