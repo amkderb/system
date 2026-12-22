@@ -82,6 +82,10 @@ data class TitleDef(val id: String, val name: String, val desc: String)
 
 data class DailyPreset(val id: String, val name: String, val desc: String)
 
+data class ShadowDef(val id: String, val name: String, val passive: String)
+
+data class WeeklyDef(val id: String, val title: String, val goal: Int, val coins: Int, val xp: Int)
+
 data class RoutineItem(val name: String, val sets: Int, val count: Int, val unit: String, val km: Float = 0f)
 
 data class RoutineDef(val id: String, val name: String, val tag: String, val items: List<RoutineItem>)
@@ -187,6 +191,24 @@ object Catalog {
             )
         )
     )
+
+    val shadows: List<ShadowDef> = listOf(
+        ShadowDef("s_ash", "Ash Wraith", "+5% gate coins"),
+        ShadowDef("s_iron", "Iron Shade", "+5% gate coins"),
+        ShadowDef("s_gloom", "Gloom Knight", "+5% gate coins"),
+        ShadowDef("s_dusk", "Dusk Stalker", "+5% gate coins"),
+        ShadowDef("s_bone", "Bone Warden", "+5% gate coins"),
+        ShadowDef("s_night", "Night Reaper", "+5% gate coins")
+    )
+
+    fun shadowById(id: String): ShadowDef? = shadows.firstOrNull { it.id == id }
+
+    val weeklies: List<WeeklyDef> = listOf(
+        WeeklyDef("w_gates", "Clear 5 Gates this week", 5, 80, 60),
+        WeeklyDef("w_daily", "Hold the Daily Quest 3 days this week", 3, 120, 100)
+    )
+
+    fun weeklyById(id: String): WeeklyDef? = weeklies.firstOrNull { it.id == id }
 
     fun presetById(id: String): DailyPreset? = presets.firstOrNull { it.id == id }
 
@@ -337,3 +359,27 @@ fun hms(ms: Long): String {
 fun fmtNum(d: Double): String = if (d == Math.floor(d)) d.toInt().toString() else String.format(Locale.US, "%.1f", d)
 
 fun fmtW(w: Float): String = if (w == 0f) "-" else if (w == Math.floor(w.toDouble()).toFloat()) w.toInt().toString() else String.format(Locale.US, "%.1f", w)
+
+fun weekKeyNow(): String {
+    val cal = Calendar.getInstance()
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    val dow = cal.get(Calendar.DAY_OF_WEEK)
+    val diff = if (dow == Calendar.SUNDAY) 6 else dow - Calendar.MONDAY
+    cal.add(Calendar.DAY_OF_YEAR, -diff)
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+}
+
+fun dayOffsetStr(offset: Int): String {
+    val cal = Calendar.getInstance()
+    cal.add(Calendar.DAY_OF_YEAR, offset)
+    return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(cal.time)
+}
+
+fun dayLetter(offset: Int): String {
+    val cal = Calendar.getInstance()
+    cal.add(Calendar.DAY_OF_YEAR, offset)
+    return SimpleDateFormat("EE", Locale.US).format(cal.time).substring(0, 1).uppercase(Locale.US)
+}

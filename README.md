@@ -11,7 +11,9 @@ A Solo Leveling style life app for one phone, built offline.
 - Armory: gear with rarity (common / rare / epic / legendary), shop, titles, potions, coins
 - ARISE level-up / rank-up moment with haptics and the shadow companion
 - Ask Pally share button, JSON backup export and import, everything stored on the phone
+- Weekly quests (5 gates, 3 Daily Quest days), ARISE shadow soldiers from cleared gates (each +5% gate coins), 14-day streak calendar
+- Daily reminders (18:00 Quest nudge, 23:00 penalty warning) with a Settings toggle, workout rest timer, routine last-done dates, sound chimes, reset today's quests
 - No ads, no accounts, no Play Services
 
-Version 1.0 / versionCode 1. Package com.ace.system. Kotlin + Jetpack Compose, minSdk 26, target 35.
+Version 1.2 / versionCode 3. Package com.ace.system. Kotlin + Jetpack Compose, minSdk 26, target 35.
 Built by GitHub Actions (.github/workflows/build.yml -> release tag latest, gauntlet.yml -> emulator check).

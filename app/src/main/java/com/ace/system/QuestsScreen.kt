@@ -87,6 +87,39 @@ fun QuestsScreen(game: Game) {
             }
         }
         SysWindow {
+            SysHeader("WEEKLY QUEST", "RESETS MONDAY")
+            Spacer(Modifier.height(6.dp))
+            Catalog.weeklies.forEach { w ->
+                val prog = game.weeklyProgress(w.id)
+                val claimed = s.weeklyClaimed.contains(w.id)
+                val ready = !claimed && prog >= w.goal
+                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                w.title.uppercase(),
+                                color = if (claimed) C.Green else C.Text,
+                                fontSize = 11.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                "${prog.coerceAtMost(w.goal)}/${w.goal} · +${w.xp} XP · +${w.coins} COINS",
+                                color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono
+                            )
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        if (claimed) {
+                            Text("CLAIMED", color = C.Green, fontSize = 9.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        } else {
+                            SysButton("CLAIM", color = if (ready) C.Gold else C.Dim, enabled = ready) { game.claimWeekly(w.id) }
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    SysBar(prog.toFloat() / w.goal.toFloat(), if (ready) C.Gold else C.Glow, height = 6.dp)
+                }
+            }
+        }
+        SysWindow {
             SysHeader("PRESET PLAN", Catalog.presetById(s.presetId)?.name ?: "Standard")
             Spacer(Modifier.height(8.dp))
             Text("ONE TAP PICKS EVERYTHING. NO NEED TO CHOOSE OR EDIT.", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)

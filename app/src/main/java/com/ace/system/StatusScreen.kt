@@ -102,6 +102,29 @@ fun StatusScreen(game: Game) {
             }
         }
         SysWindow {
+            SysHeader("STREAK CALENDAR", "LAST 14 DAYS")
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                for (off in -13..0) {
+                    val date = dayOffsetStr(off)
+                    val hit = s.streakHistory.contains(date)
+                    val isToday = off == 0
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.size(16.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (hit) C.Green else if (isToday) C.Glow.copy(alpha = 0.25f) else C.Bg2)
+                                .border(1.dp, if (hit) C.Green else if (isToday) C.Glow else C.Border.copy(alpha = 0.3f), RoundedCornerShape(8.dp))
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(dayLetter(off), color = if (isToday) C.Cyan else C.Dim, fontSize = 7.sp, fontFamily = C.Mono)
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Green means the Daily Quest was cleared that day.", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
+        }
+        SysWindow {
             SysHeader("ATTRIBUTES", if (s.statPoints > 0) "TAP + TO SPEND" else "")
             Spacer(Modifier.height(8.dp))
             StatRow(game, "STR", s.str + game.gearStr(), "STR", C.Danger)
@@ -137,6 +160,29 @@ fun StatusScreen(game: Game) {
                 fontFamily = C.Mono,
                 lineHeight = 14.sp
             )
+            if (s.shadows.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "ARISEN SHADOWS (${s.shadows.size}/${Catalog.shadows.size})",
+                    color = C.Cyan, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp
+                )
+                Spacer(Modifier.height(4.dp))
+                s.shadows.forEach { id ->
+                    Catalog.shadowById(id)?.let { sh ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(sh.name.uppercase(), color = C.Text, fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                            Text(sh.passive.uppercase(), color = C.Purple, fontSize = 9.sp, fontFamily = C.Mono)
+                        }
+                    }
+                }
+            } else if (s.level >= 5) {
+                Spacer(Modifier.height(6.dp))
+                Text("Clear a gate, then ARISE your first shadow.", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono)
+            }
+            if (s.pendingArise) {
+                Spacer(Modifier.height(8.dp))
+                SysButton("ARISE", color = C.Purple) { game.ariseShadow() }
+            }
         }
         SysWindow {
             SysHeader("TITLE")

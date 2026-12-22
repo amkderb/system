@@ -74,6 +74,9 @@ fun MainShell(game: Game) {
         }
     }
     LaunchedEffect(Unit) { DarkLock.ensure(ctx) }
+    LaunchedEffect(game.st.reminders) {
+        if (game.st.reminders) Reminders.schedule(ctx) else Reminders.cancel(ctx)
+    }
     BackHandler(enabled = sub.isNotEmpty()) {
         if (sub == "lock") sub = "settings" else sub = ""
     }

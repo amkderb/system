@@ -210,6 +210,8 @@ check "status level" "LEVEL 1" "$OUT/03-status.xml"
 check "status attributes" "ATTRIBUTES" "$OUT/03-status.xml"
 check "status shadow" "SHADOW COMPANION" "$OUT/03-status.xml"
 check "status streak" "STREAK" "$OUT/03-status.xml"
+check "status streak calendar" "STREAK CALENDAR" "$OUT/03-status.xml"
+check "status streak 14 days" "LAST 14 DAYS" "$OUT/03-status.xml"
 adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
 sleep 2
 dump_ui 03-status-bottom
@@ -221,6 +223,9 @@ sleep 2
 shot 04-quests 1
 dump_ui 04-quests
 check "quests daily" "DAILY QUEST" "$OUT/04-quests.xml"
+check "quests weekly" "WEEKLY QUEST" "$OUT/04-quests.xml"
+check "quests weekly gates" "CLEAR 5 GATES THIS WEEK" "$OUT/04-quests.xml"
+check "quests weekly daily" "HOLD THE DAILY QUEST 3 DAYS" "$OUT/04-quests.xml"
 check "quests preset plan" "PRESET PLAN" "$OUT/04-quests.xml"
 check "quests standard preset" "STANDARD" "$OUT/04-quests.xml"
 check "quests pushups" "PUSH-UPS" "$OUT/04-quests.xml"
@@ -283,6 +288,7 @@ shot 05-train 1
 dump_ui 05-train
 check "train preset routines" "PRESET ROUTINES" "$OUT/05-train.xml"
 check "train routine home standard" "HOME STANDARD" "$OUT/05-train.xml"
+check "train routine last done" "LAST:" "$OUT/05-train.xml"
 check "train routine log button" "log routine Home Standard" "$OUT/05-train.xml"
 check "train workout log" "WORKOUT LOG" "$OUT/05-train.xml"
 check "train log set" "LOG SET" "$OUT/05-train.xml"
@@ -299,6 +305,7 @@ kb_off
 sleep 1
 dump_ui 05b-set-logged
 check "train set 1" "SET 1" "$OUT/05b-set-logged.xml"
+check "train rest timer" "REST 00:" "$OUT/05b-set-logged.xml"
 tap_scroll "FINISH WORKOUT" 4 || true
 sleep 3
 kb_off
@@ -427,7 +434,11 @@ check "settings export" "EXPORT BACKUP" "$OUT/11-settings.xml"
 check "settings import" "IMPORT BACKUP" "$OUT/11-settings.xml"
 check "settings dark lock button" "OPEN DARK LOCK" "$OUT/11-settings.xml"
 check "settings ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/11-settings.xml"
-check "settings version" "SYSTEM v1.1" "$OUT/11-settings.xml"
+check "settings version" "SYSTEM v1.2" "$OUT/11-settings.xml"
+check "settings sound" "SOUND" "$OUT/11-settings.xml"
+check "settings reminders" "DAILY REMINDERS" "$OUT/11-settings.xml"
+check "settings reset today" "RESET TODAY'S QUESTS" "$OUT/11-settings.xml"
+check "settings about lore" "THE SYSTEM CHOSE YOU" "$OUT/11-settings.xml"
 tap_scroll "EXPORT BACKUP" 3 || true
 sleep 2
 adb shell ls /sdcard/Download/System 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true

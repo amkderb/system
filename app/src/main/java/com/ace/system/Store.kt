@@ -49,6 +49,16 @@ class GameState {
     var darkLockEnabled: Boolean = false
     var appLimits: MutableMap<String, Int> = mutableMapOf()
     var haptics: Boolean = true
+    var sound: Boolean = true
+    var reminders: Boolean = true
+    var shadows: MutableList<String> = mutableListOf()
+    var pendingArise: Boolean = false
+    var weekKey: String = ""
+    var weekGates: Int = 0
+    var weekDailies: Int = 0
+    var weeklyClaimed: MutableList<String> = mutableListOf()
+    var streakHistory: MutableList<String> = mutableListOf()
+    var lastRoutine: MutableMap<String, String> = mutableMapOf()
 }
 
 class Game(ctx: Context) {
@@ -215,16 +225,39 @@ class Game(ctx: Context) {
             }
         }
         s.haptics = j.optBoolean("haptics", true)
+        s.sound = j.optBoolean("sound", true)
+        s.reminders = j.optBoolean("reminders", true)
+        s.shadows = parseArray(j.optJSONArray("shadows")).toMutableList()
+        s.pendingArise = j.optBoolean("pendingArise", false)
+        s.weekKey = j.optString("weekKey", "")
+        s.weekGates = j.optInt("weekGates", 0)
+        s.weekDailies = j.optInt("weekDailies", 0)
+        s.weeklyClaimed = parseArray(j.optJSONArray("weeklyClaimed")).toMutableList()
+        s.streakHistory = parseArray(j.optJSONArray("streakHistory")).toMutableList()
+        val lr = j.optJSONObject("lastRoutine")
+        if (lr != null) {
+            val keys = lr.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                s.lastRoutine[k] = lr.optString(k)
+            }
+        }
         return s
     }
 
     private fun loadState(): GameState {
-        val raw = prefs.getString("state", null) ?: return GameState()
+        val raw = prefs.getString("state", null) ?: return defaultState()
         return try {
             parseState(JSONObject(raw))
         } catch (_: Throwable) {
-            GameState()
+            defaultState()
         }
+    }
+
+    private fun defaultState(): GameState {
+        val s = GameState()
+        s.weekKey = weekKeyNow()
+        return s
     }
 
     private fun stateJson(s: GameState): JSONObject {
@@ -308,6 +341,24 @@ class Game(ctx: Context) {
         s.appLimits.forEach { (k, v) -> al.put(k, v) }
         j.put("appLimits", al)
         j.put("haptics", s.haptics)
+        j.put("sound", s.sound)
+        j.put("reminders", s.reminders)
+        val shadows = JSONArray()
+        s.shadows.forEach { shadows.put(it) }
+        j.put("shadows", shadows)
+        j.put("pendingArise", s.pendingArise)
+        j.put("weekKey", s.weekKey)
+        j.put("weekGates", s.weekGates)
+        j.put("weekDailies", s.weekDailies)
+        val wc = JSONArray()
+        s.weeklyClaimed.forEach { wc.put(it) }
+        j.put("weeklyClaimed", wc)
+        val sh = JSONArray()
+        s.streakHistory.forEach { sh.put(it) }
+        j.put("streakHistory", sh)
+        val lr = JSONObject()
+        s.lastRoutine.forEach { (k, v) -> lr.put(k, v) }
+        j.put("lastRoutine", lr)
         return j
     }
 
@@ -359,6 +410,16 @@ class Game(ctx: Context) {
         bump()
     }
 
+    fun setSound(on: Boolean) {
+        st.sound = on
+        bump()
+    }
+
+    fun setReminders(on: Boolean) {
+        st.reminders = on
+        bump()
+    }
+
     // ---------- xp, level, ranks ----------
 
     fun addXp(raw: Int): Int {
@@ -378,6 +439,7 @@ class Game(ctx: Context) {
             val r = rankForLevel(st.level)
             val rankUp = r.id != oldRank
             arise = AriseEvent(st.level, r.id, r.label, st.name, if (rankUp) "RANK" else "LEVEL")
+            if (st.sound) SoundFx.play(appCtx, "level")
             checkTitles()
         }
         bump()
@@ -434,6 +496,14 @@ class Game(ctx: Context) {
     // ---------- daily quests ----------
 
     fun processDaily() {
+        val wk = weekKeyNow()
+        if (st.weekKey != wk) {
+            st.weekKey = wk
+            st.weekGates = 0
+            st.weekDailies = 0
+            st.weeklyClaimed.clear()
+            bump()
+        }
         val today = todayStr()
         if (st.dailyDoneDate == today) return
         val had = st.dailyDoneDate.isNotEmpty()
@@ -514,6 +584,7 @@ class Game(ctx: Context) {
     fun logRoutine(routineId: String) {
         val r = Catalog.routineById(routineId) ?: return
         if (r.items.isEmpty()) return
+        st.lastRoutine[routineId] = todayStr()
         for (item in r.items) {
             val set = if (item.km > 0f) {
                 WorkoutSet(0, 0f, item.km, "KM")
@@ -532,6 +603,13 @@ class Game(ctx: Context) {
         st.dailyCompleted = true
         st.streak += 1
         if (st.streak > st.bestStreak) st.bestStreak = st.streak
+        st.weekDailies += 1
+        val day = todayStr()
+        if (!st.streakHistory.contains(day)) {
+            st.streakHistory.add(day)
+            while (st.streakHistory.size > 60) st.streakHistory.removeAt(0)
+        }
+        if (st.sound) SoundFx.play(appCtx, "complete")
         val bonus = (50 * xpMult()).toInt()
         val coins = (30 * coinMult()).toInt()
         st.coins += coins
@@ -708,11 +786,13 @@ class Game(ctx: Context) {
         val xpRaw = (minutes * 4 * info.mult).toInt().coerceAtLeast(4)
         val xpGained = (xpRaw * xpMult()).toInt().coerceAtLeast(1)
         val rawCoins = ((minutes * 0.8f + 1f) * (1f + info.tier * 0.2f))
-        val coins = (rawCoins * coinMult()).toInt().coerceAtLeast(2)
+        val coins = (rawCoins * coinMult() * shadowCoinMult()).toInt().coerceAtLeast(2)
         val now = System.currentTimeMillis()
         st.coins += coins
         st.totalGates += 1
+        st.weekGates += 1
         st.totalFocusMin += minutes
+        if (st.sound) SoundFx.play(appCtx, "gate")
         st.focusHistory.add(FocusSession("f_$now", todayStr(), minutes, info.label, info.boss, xpGained, coins, now))
         pushNotice(
             "[GATE] ${info.label} Gate Cleared",
@@ -720,6 +800,10 @@ class Game(ctx: Context) {
             "complete"
         )
         addXp(xpRaw)
+        if (st.level >= 5 && st.shadows.size < Catalog.shadows.size && !st.pendingArise) {
+            st.pendingArise = true
+            pushNotice("[ARISE] A shadow stirs", listOf("The gate left a shadow behind.", "Tap ARISE to claim it."), "complete")
+        }
         val chance = 35 + info.tier * 8
         if (Random.nextInt(100) < chance) rollLoot(info.tier * 3)
         checkTitles()
@@ -779,9 +863,54 @@ class Game(ctx: Context) {
     }
 
     fun resetAll() {
-        st = GameState()
+        st = defaultState()
         notices.clear()
         arise = null
         bump()
     }
+
+    // ---------- weekly quests, shadows, today reset ----------
+
+    fun weeklyProgress(id: String): Int = if (id == "w_gates") st.weekGates else st.weekDailies
+
+    fun claimWeekly(id: String): Boolean {
+        val w = Catalog.weeklyById(id) ?: return false
+        if (st.weeklyClaimed.contains(id)) return false
+        if (weeklyProgress(id) < w.goal) return false
+        st.weeklyClaimed.add(id)
+        val coins = (w.coins * coinMult()).toInt()
+        st.coins += coins
+        pushNotice("[WEEKLY] ${w.title}", listOf("Weekly quest claimed.", "+${w.xp} XP · +$coins coins"), "complete")
+        addXp(w.xp)
+        bump()
+        return true
+    }
+
+    fun ariseShadow(): Boolean {
+        if (!st.pendingArise) return false
+        val next = Catalog.shadows.firstOrNull { !st.shadows.contains(it.id) } ?: return false
+        st.shadows.add(next.id)
+        st.pendingArise = false
+        pushNotice("[ARISE] ${next.name}", listOf("Your shadow answered the call.", "${next.passive} · ${st.shadows.size}/${Catalog.shadows.size} shadows."), "complete")
+        bump()
+        return true
+    }
+
+    fun shadowCoinMult(): Float = 1f + 0.05f * st.shadows.size
+
+    fun resetTodayQuests() {
+        val day = todayStr()
+        if (st.dailyCompleted && st.dailyDoneDate == day) {
+            st.dailyCompleted = false
+            if (st.streak > 0) st.streak -= 1
+            if (st.weekDailies > 0) st.weekDailies -= 1
+            st.streakHistory.remove(day)
+        }
+        st.daily.forEach { it.done = false }
+        st.custom.forEach { it.done = false }
+        pushNotice("[QUEST] Today reset", listOf("All quests are open again.", "Clear them before midnight."), "quest")
+        bump()
+    }
+
+    fun routineLast(id: String): String = st.lastRoutine[id] ?: ""
 }

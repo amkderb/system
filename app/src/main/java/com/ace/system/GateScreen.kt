@@ -74,6 +74,18 @@ fun GateScreen(game: Game) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (s.pendingArise) {
+                SysWindow(glow = C.Purple) {
+                    SysHeader("SHADOW ARISING", "GATE CLEARED", color = C.Purple)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "A fallen enemy leaves a shadow behind. Answer the call and add it to your shadow army.",
+                        color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SysButton("ARISE", modifier = Modifier.fillMaxWidth(), color = C.Purple) { game.ariseShadow() }
+                }
+            }
             SysWindow {
                 SysHeader("FOCUS GATE", "DUNGEON")
                 Spacer(Modifier.height(4.dp))

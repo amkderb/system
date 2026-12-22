@@ -47,8 +47,17 @@ fun TrainingScreen(game: Game) {
     var timerTotal by remember { mutableStateOf(60) }
     var remain by remember { mutableStateOf(60) }
     var running by remember { mutableStateOf(false) }
+    var restRemain by remember { mutableStateOf(60) }
+    var restOn by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val focus = LocalFocusManager.current
+    LaunchedEffect(restOn) {
+        while (restOn && restRemain > 0) {
+            delay(1000L)
+            restRemain -= 1
+            if (restRemain <= 0) restOn = false
+        }
+    }
     LaunchedEffect(running) {
         while (running && remain > 0) {
             delay(1000L)
@@ -88,6 +97,11 @@ fun TrainingScreen(game: Game) {
                         }
                     },
                     color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    "LAST: " + (if (game.routineLast(r.id).isEmpty()) "—" else game.routineLast(r.id)),
+                    color = C.Dim, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 0.8.sp
                 )
                 Spacer(Modifier.height(6.dp))
                 SysButton(
@@ -142,6 +156,25 @@ fun TrainingScreen(game: Game) {
                     countText = ""
                     weightText = ""
                     focus.clearFocus()
+                    restRemain = 60
+                    restOn = true
+                }
+            }
+            if (restOn) {
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("REST ${mmss(restRemain)}", color = C.Cyan, fontSize = 14.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        Text("Next set is waiting.", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono)
+                    }
+                    SysChip("-15", false, C.Muted) {
+                        restRemain = (restRemain - 15).coerceAtLeast(0)
+                        if (restRemain <= 0) restOn = false
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    SysChip("+15", false, C.Cyan) { restRemain += 15 }
+                    Spacer(Modifier.width(4.dp))
+                    SysChip("SKIP", false, C.Danger) { restOn = false }
                 }
             }
             if (session.isNotEmpty()) {

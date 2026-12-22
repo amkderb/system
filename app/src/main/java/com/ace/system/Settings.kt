@@ -1,10 +1,14 @@
 package com.ace.system
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +53,11 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
     val ctx = LocalContext.current
     var nameText by remember { mutableStateOf(s.name) }
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmResetToday by remember { mutableStateOf(false) }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        game.setReminders(granted)
+        if (granted) Reminders.schedule(ctx) else Reminders.cancel(ctx)
+    }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val text = try {
@@ -91,6 +100,16 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
             }
         }
         SysWindow {
+            SysHeader("DAILY QUEST")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Missed a quest you already cleared, or want a clean run at today? Reset tonight's quests without a penalty.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            SysButton("RESET TODAY'S QUESTS", color = C.Gold) { confirmResetToday = true }
+        }
+        SysWindow {
             SysHeader("DARK LOCK")
             Spacer(Modifier.height(4.dp))
             Text(
@@ -122,6 +141,32 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
             SysHeader("PREFERENCES")
             Spacer(Modifier.height(6.dp))
             SwitchRow("HAPTICS", s.haptics) { game.setHaptics(it) }
+            Spacer(Modifier.height(6.dp))
+            SwitchRow("SOUND", s.sound) { game.setSound(it) }
+            Spacer(Modifier.height(6.dp))
+            SwitchRow("DAILY REMINDERS", s.reminders) { on ->
+                if (on) {
+                    val needsPerm = Build.VERSION.SDK_INT >= 33 &&
+                        ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    if (needsPerm) {
+                        try { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) } catch (_: Throwable) {
+                            game.setReminders(true)
+                            Reminders.schedule(ctx)
+                        }
+                    } else {
+                        game.setReminders(true)
+                        Reminders.schedule(ctx)
+                    }
+                } else {
+                    game.setReminders(false)
+                    Reminders.cancel(ctx)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Reminders: 18:00 Daily Quest nudge and 23:00 penalty warning, only while today's quest is unfinished.",
+                color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp
+            )
         }
         SysWindow {
             SysHeader("ABOUT")
@@ -136,10 +181,31 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
                 color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 15.sp
             )
             Spacer(Modifier.height(8.dp))
+            Text(
+                "THE SYSTEM CHOSE YOU. Clear the Daily Quest before midnight, enter the Gates to grind focus and loot, ARISE the shadows of the fallen, and climb from E-Rank to Shadow Monarch.",
+                color = C.Glow, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(8.dp))
             SysButton("ASK PALLY ABOUT MY STATUS", color = C.Cyan) { shareText(ctx, buildStatsText(game)) }
         }
         SysButton("RESET ALL PROGRESS", modifier = Modifier.fillMaxWidth(), color = C.Danger) { confirmReset = true }
         Spacer(Modifier.height(8.dp))
+    }
+    if (confirmResetToday) {
+        SysDialog("RESET TODAY'S QUESTS?", onDismiss = { confirmResetToday = false }) {
+            Text(
+                "Every daily and custom quest goes back to not done. No penalty, no streak loss.",
+                color = C.Muted, fontSize = 11.sp, fontFamily = C.Mono, lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SysButton("RESET", Modifier.weight(1f), color = C.Gold) {
+                    game.resetTodayQuests()
+                    confirmResetToday = false
+                }
+                SysButton("CANCEL", Modifier.weight(1f), color = C.Muted) { confirmResetToday = false }
+            }
+        }
     }
     if (confirmReset) {
         SysDialog("RESET EVERYTHING?", onDismiss = { confirmReset = false }) {
