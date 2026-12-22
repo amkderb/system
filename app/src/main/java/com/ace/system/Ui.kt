@@ -404,8 +404,9 @@ fun buildStatsText(game: Game): String {
     sb.appendLine("Level ${s.level} · ${rank.label} · HP ${s.hp}/${game.maxHp()}")
     sb.appendLine("STR ${s.str + game.gearStr()} · AGI ${s.agi} · VIT ${s.vit} · INT ${s.intel} · SENSE ${s.sense}")
     sb.appendLine("Streak ${s.streak} (best ${s.bestStreak}) · Coins ${s.coins}")
+    sb.appendLine("Plan: ${Catalog.presetById(s.presetId)?.name ?: "Standard"}")
     sb.appendLine("Daily Quest:")
-    s.daily.forEach { q -> sb.appendLine("${if (q.done) "[x]" else "[ ]"} ${q.title} ${fmtNum(q.target)} ${q.unit}") }
+    s.daily.forEach { q -> sb.appendLine("${if (q.done) "[x]" else "[ ]"} ${dailyLabel(q)} ${fmtNum(q.target)} ${q.unit}") }
     s.custom.forEach { q -> sb.appendLine("${if (q.done) "[x]" else "[ ]"} ${q.title} (${q.difficulty})") }
     sb.appendLine("Gates cleared ${s.totalGates} · Focus ${s.totalFocusMin} min")
     sb.append("What should I do next?")

@@ -167,6 +167,20 @@ tap_scroll() {
   return 1
 }
 
+scroll_up() {
+  adb shell input swipe $((W / 2)) $((H * 40 / 100)) $((W / 2)) $((H * 82 / 100)) 300 || true
+  sleep 2
+}
+
+tap_up_scroll() {
+  local want="$1" tries="${2:-4}"
+  for _j in $(seq 1 "$tries"); do
+    if tap_text "$want" exact; then return 0; fi
+    scroll_up
+  done
+  return 1
+}
+
 # ---------- 1. onboarding ----------
 launch
 shot 01-onboarding 2
@@ -196,7 +210,10 @@ check "status level" "LEVEL 1" "$OUT/03-status.xml"
 check "status attributes" "ATTRIBUTES" "$OUT/03-status.xml"
 check "status shadow" "SHADOW COMPANION" "$OUT/03-status.xml"
 check "status streak" "STREAK" "$OUT/03-status.xml"
-check "status ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/03-status.xml"
+adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+sleep 2
+dump_ui 03-status-bottom
+check "status ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/03-status-bottom.xml"
 
 # ---------- 3. quests ----------
 tap_text "QUESTS" exact || true
@@ -204,21 +221,42 @@ sleep 2
 shot 04-quests 1
 dump_ui 04-quests
 check "quests daily" "DAILY QUEST" "$OUT/04-quests.xml"
+check "quests preset plan" "PRESET PLAN" "$OUT/04-quests.xml"
+check "quests standard preset" "STANDARD" "$OUT/04-quests.xml"
 check "quests pushups" "PUSH-UPS" "$OUT/04-quests.xml"
+check "quests cardio in place" "CARDIO · HIGH KNEES" "$OUT/04-quests.xml"
 check "quests resets in" "RESETS IN" "$OUT/04-quests.xml"
 check "quests penalty" "PENALTY" "$OUT/04-quests.xml"
+# one-tap preset switch to HARD and back to STANDARD
+tap_text "HARD" exact || true
+sleep 2
+dump_ui 04a-preset-hard
+check "preset hard plank" "PLANK" "$OUT/04a-preset-hard.xml"
+check "preset hard cardio" "CARDIO · BURPEES" "$OUT/04a-preset-hard.xml"
+tap_text "STANDARD" exact || true
+sleep 2
+dump_ui 04a2-preset-standard
+check "preset standard restored" "CARDIO · HIGH KNEES" "$OUT/04a2-preset-standard.xml"
+check "preset standard reps" "30 REPS" "$OUT/04a2-preset-standard.xml"
+# optional editor still opens
+tap_text "edit Cardio" exact || true
+sleep 1
+dump_ui 04b-edit-cardio
+check "cardio editor mode" "CARDIO MODE" "$OUT/04b-edit-cardio.xml"
+check "cardio editor inplace option" "IN-PLACE" "$OUT/04b-edit-cardio.xml"
+tap_text "CANCEL" exact || adb shell input keyevent 4 || true
+sleep 1
+# complete sit-ups and squats; push-ups and cardio are cleared from Training logging
 tap_text "check Sit-ups" exact || true
 sleep 1
 tap_text "check Squats" exact || true
-sleep 1
-tap_text "check Run" exact || true
 sleep 2
-shot 04b-quests-partial 1
+shot 04c-quests-partial 1
 # custom quest
 tap_scroll "ADD QUEST" 4 || true
 sleep 1
-dump_ui 04c-add-dialog
-check "add quest dialog" "NEW CUSTOM QUEST" "$OUT/04c-add-dialog.xml"
+dump_ui 04d-add-dialog
+check "add quest dialog" "NEW CUSTOM QUEST" "$OUT/04d-add-dialog.xml"
 tap_text "e.g. Read 10 pages" exact || true
 sleep 1
 adb shell input text "Read" || true
@@ -231,27 +269,25 @@ tap_text "CREATE QUEST" exact || true
 sleep 2
 tap_scroll "check custom Read" 3 || true
 sleep 2
-shot 04d-custom-done 1
-dump_ui 04d-custom-done
-check "custom quest row" "READ" "$OUT/04d-custom-done.xml"
-check "custom quest hard" "HARD" "$OUT/04d-custom-done.xml"
-# level 2 hits after 100 xp: sit 20 + squat 20 + run 25 + custom 35 = 100
-sleep 1
-shot 05-levelup 1
-dump_ui 05-levelup
-if grep -q "LEVEL UP\|RANK UP" "$OUT/05-levelup.xml"; then echo "arise level up: YES" >> "$OUT/checks.txt"; else echo "arise level up: NO" >> "$OUT/checks.txt"; fi
-tap_text "TAP TO CONTINUE" exact || adb shell input tap $((W / 2)) $((H * 88 / 100))
-sleep 2
+dump_ui last
+if grep -qF "TAP TO CONTINUE" "$OUT/last.xml"; then tap_text "TAP TO CONTINUE" exact || true; sleep 2; fi
+kb_off
+dump_ui 04e-custom-done
+check "custom quest row" "READ" "$OUT/04e-custom-done.xml"
+check "custom quest hard" "HARD" "$OUT/04e-custom-done.xml"
 
-# ---------- 4. training ----------
+# ---------- 4. training + preset routines ----------
 tap_text "TRAIN" exact || true
 sleep 2
-shot 06-train 1
-dump_ui 06-train
-check "train workout log" "WORKOUT LOG" "$OUT/06-train.xml"
-check "train log set" "LOG SET" "$OUT/06-train.xml"
-check "train pushups chip" "Push-ups" "$OUT/06-train.xml"
-tap_text "TYPE" exact || true
+shot 05-train 1
+dump_ui 05-train
+check "train preset routines" "PRESET ROUTINES" "$OUT/05-train.xml"
+check "train routine home standard" "HOME STANDARD" "$OUT/05-train.xml"
+check "train routine log button" "log routine Home Standard" "$OUT/05-train.xml"
+check "train workout log" "WORKOUT LOG" "$OUT/05-train.xml"
+check "train log set" "LOG SET" "$OUT/05-train.xml"
+# log push-ups 30 -> auto clears the push-ups daily quest and levels up (sit 20 + squat 20 + custom 35 + log 20 + quest 20 = 115)
+tap_scroll "TYPE" 6 || true
 sleep 1
 adb shell input text "30" || true
 sleep 1
@@ -259,29 +295,53 @@ kb_off
 sleep 1
 tap_text "LOG SET" exact || true
 sleep 2
-dump_ui 06b-set-logged
-check "train set 1" "SET 1" "$OUT/06b-set-logged.xml"
-tap_text "FINISH WORKOUT" exact || adb shell input tap $((W / 2)) $((H * 70 / 100))
+kb_off
+dump_ui 05b-set-logged
+check "train set 1" "SET 1" "$OUT/05b-set-logged.xml"
+tap_text "FINISH WORKOUT" exact || true
 sleep 3
-shot 06c-after-finish 1
-dump_ui 06c-check
-if grep -qF "TAP TO CONTINUE" "$OUT/06c-check.xml"; then
-  tap_text "TAP TO CONTINUE" exact || true
-  sleep 2
-fi
-tap_scroll "START TIMER" 4 || true
+kb_off
+shot 06-levelup 1
+dump_ui 06-levelup
+if grep -q "LEVEL UP\|RANK UP" "$OUT/06-levelup.xml"; then echo "arise level up: YES" >> "$OUT/checks.txt"; else echo "arise level up: NO" >> "$OUT/checks.txt"; fi
+tap_text "TAP TO CONTINUE" exact || adb shell input tap $((W / 2)) $((H * 88 / 100))
+sleep 2
+# in-place cardio 20 min -> auto clears the cardio daily quest and the whole daily quest
+tap_up_scroll "IN-PLACE CARDIO" 5 || true
+sleep 1
+tap_text "TYPE" exact || true
+sleep 1
+adb shell input text "20" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "LOG SET" exact || true
+sleep 2
+kb_off
+dump_ui 06b-cardio-set
+check "cardio set logged" "20 min" "$OUT/06b-cardio-set.xml"
+tap_text "FINISH WORKOUT" exact || true
+sleep 3
+kb_off
+shot 06c-after-cardio 1
+# timer
+tap_scroll "START TIMER" 5 || true
 sleep 1
 dump_ui 06d-timer-run
 check "timer running" "STOP TIMER" "$OUT/06d-timer-run.xml"
 tap_text "STOP TIMER" exact || true
 sleep 1
-tap_scroll "PERSONAL RECORDS" 5 || true
-sleep 1
+kb_off
+for _i in 1 2 3 4; do
+  adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 26 / 100)) 300 || true
+  sleep 1
+done
+sleep 2
 shot 06e-records 1
 dump_ui 06e-records
 check "train records" "PERSONAL RECORDS" "$OUT/06e-records.xml"
-check "train pr reps" "PR REPS" "$OUT/06e-records.xml"
-check "train pushups history" "PUSH-UPS" "$OUT/06e-records.xml"
+check "train pr count" "PR TIME" "$OUT/06e-records.xml"
+check "train cardio history" "IN-PLACE CARDIO" "$OUT/06e-records.xml"
 check "train progress" "PROGRESS" "$OUT/06e-records.xml"
 
 # ---------- 5. quests all complete ----------
@@ -359,7 +419,7 @@ check "settings export" "EXPORT BACKUP" "$OUT/11-settings.xml"
 check "settings import" "IMPORT BACKUP" "$OUT/11-settings.xml"
 check "settings dark lock button" "OPEN DARK LOCK" "$OUT/11-settings.xml"
 check "settings ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/11-settings.xml"
-check "settings version" "SYSTEM v1.0" "$OUT/11-settings.xml"
+check "settings version" "SYSTEM v1.1" "$OUT/11-settings.xml"
 tap_scroll "EXPORT BACKUP" 3 || true
 sleep 2
 adb shell ls /sdcard/Download/System 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true

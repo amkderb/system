@@ -3,6 +3,7 @@ package com.ace.system
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -86,6 +87,26 @@ fun QuestsScreen(game: Game) {
             }
         }
         SysWindow {
+            SysHeader("PRESET PLAN", Catalog.presetById(s.presetId)?.name ?: "Standard")
+            Spacer(Modifier.height(8.dp))
+            Text("ONE TAP PICKS EVERYTHING. NO NEED TO CHOOSE OR EDIT.", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Catalog.presets.chunked(3).forEach { rowPresets ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowPresets.forEach { p ->
+                            SysChip(p.name, s.presetId == p.id) { game.applyPreset(p.id) }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                Catalog.presetById(s.presetId)?.desc ?: "Preset quests are set for you.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+            )
+        }
+        SysWindow {
             SysHeader("TODAY'S QUESTS")
             Spacer(Modifier.height(6.dp))
             s.daily.forEach { q ->
@@ -126,10 +147,18 @@ fun QuestsScreen(game: Game) {
         Spacer(Modifier.height(4.dp))
     }
     editing?.let { q ->
-        EditQuestDialog(q, onDismiss = { editing = null }) { v ->
-            game.setDailyTarget(q.id, v)
-            editing = null
-        }
+        EditQuestDialog(
+            q,
+            onDismiss = { editing = null },
+            onSave = { v ->
+                game.setDailyTarget(q.id, v)
+                editing = null
+            },
+            onSaveCardio = { mode, variant, unit, v ->
+                game.setCardio(q.id, mode, variant, unit, v)
+                editing = null
+            }
+        )
     }
     if (adding) {
         AddQuestDialog(onDismiss = { adding = false }) { title, diff ->
@@ -151,7 +180,7 @@ fun DailyRow(q: DailyQuest, onCheck: () -> Unit, onEdit: () -> Unit) {
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                q.title.uppercase(),
+                dailyLabel(q).uppercase(),
                 color = if (q.done) C.Green else C.Text,
                 fontSize = 13.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
             )
@@ -243,19 +272,76 @@ fun CustomRow(q: CustomQuest, onCheck: () -> Unit, onDelete: () -> Unit) {
 }
 
 @Composable
-fun EditQuestDialog(q: DailyQuest, onDismiss: () -> Unit, onSave: (Double) -> Unit) {
+fun EditQuestDialog(
+    q: DailyQuest,
+    onDismiss: () -> Unit,
+    onSave: (Double) -> Unit,
+    onSaveCardio: (String, String, String, Double) -> Unit
+) {
+    val isCardio = q.id == "d_run"
     var text by remember { mutableStateOf(fmtNum(q.target)) }
-    SysDialog("EDIT ${q.title.uppercase()}", onDismiss = onDismiss) {
-        Text("TARGET (${q.unit})", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
-        Spacer(Modifier.height(6.dp))
-        SysField(text, { v -> text = v.filter { ch -> ch.isDigit() || ch == '.' }.take(6) }, fmtNum(q.target), decimal = true)
-        Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SysButton("SAVE", Modifier.weight(1f)) {
-                val v = text.toDoubleOrNull()
-                if (v != null && v > 0.0) onSave(v)
+    var mode by remember { mutableStateOf(if (q.mode == "INPLACE") "INPLACE" else "RUN") }
+    var variant by remember { mutableStateOf(q.variant.ifEmpty { Catalog.cardioVariants.first() }) }
+    var unit by remember { mutableStateOf(if (q.unit == "REPS") "REPS" else "MIN") }
+    SysDialog("EDIT " + dailyLabel(q).uppercase(), onDismiss = onDismiss) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isCardio) {
+                Text("CARDIO MODE", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SysChip("RUN", mode == "RUN") {
+                        mode = "RUN"
+                        text = "2"
+                    }
+                    SysChip("IN-PLACE", mode == "INPLACE") {
+                        mode = "INPLACE"
+                        unit = "MIN"
+                        text = "20"
+                    }
+                }
+                if (mode == "INPLACE") {
+                    Text("EXERCISE · NO ROAD OR TREADMILL NEEDED", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Catalog.cardioVariants.forEach { v ->
+                            SysChip(v, variant == v) { variant = v }
+                        }
+                    }
+                    Text("COUNT BY", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SysChip("MINUTES", unit == "MIN") {
+                            unit = "MIN"
+                            if ((text.toDoubleOrNull() ?: 0.0) > 60.0) text = "20"
+                        }
+                        SysChip("REPS", unit == "REPS") {
+                            unit = "REPS"
+                            if ((text.toDoubleOrNull() ?: 0.0) <= 60.0) text = "100"
+                        }
+                    }
+                }
+                Text(
+                    "TARGET (" + (if (mode == "RUN") "KM" else unit) + ")",
+                    color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, letterSpacing = 1.sp
+                )
+            } else {
+                Text("TARGET (${q.unit})", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
             }
-            SysButton("CANCEL", Modifier.weight(1f), color = C.Muted) { onDismiss() }
+            SysField(text, { v -> text = v.filter { ch -> ch.isDigit() || ch == '.' }.take(6) }, fmtNum(q.target), decimal = true)
+            if (isCardio) {
+                Text(
+                    if (mode == "RUN") "You can log this in Training under CARDIO → Running (km)."
+                    else "You can log this in Training under CARDIO → In-place Cardio.",
+                    color = C.Dim, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SysButton("SAVE", Modifier.weight(1f)) {
+                    val v = text.toDoubleOrNull()
+                    if (v != null && v > 0.0) {
+                        if (isCardio) onSaveCardio(mode, variant, if (mode == "RUN") "KM" else unit, v) else onSave(v)
+                    }
+                }
+                SysButton("CANCEL", Modifier.weight(1f), color = C.Muted) { onDismiss() }
+            }
         }
     }
 }

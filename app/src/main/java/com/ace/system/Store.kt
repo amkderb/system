@@ -35,6 +35,7 @@ class GameState {
     var titleEquipped: String = "t_awakened"
     var gearOwned: MutableList<String> = mutableListOf()
     var equipped: MutableMap<String, String> = mutableMapOf()
+    var presetId: String = "p_standard"
     var daily: MutableList<DailyQuest> = defaultDaily()
     var dailyDoneDate: String = ""
     var dailyCompleted: Boolean = false
@@ -115,23 +116,31 @@ class Game(ctx: Context) {
                 s.equipped[k] = eq.optString(k)
             }
         }
+        s.presetId = j.optString("presetId", "")
         val d = j.optJSONArray("daily")
-        if (d != null && d.length() > 0) {
+        if (s.presetId.isNotEmpty() && d != null && d.length() > 0) {
             val list = ArrayList<DailyQuest>()
             for (i in 0 until d.length()) {
                 val o = d.optJSONObject(i) ?: continue
+                val qid = o.optString("id", "d_" + i)
                 list.add(
                     DailyQuest(
-                        o.optString("id", "d_" + i),
+                        qid,
                         o.optString("title", "Quest"),
                         o.optDouble("target", 30.0),
                         o.optString("unit", "REPS"),
                         o.optBoolean("done", false),
-                        o.optInt("xp", 20)
+                        o.optInt("xp", 20),
+                        o.optString("mode", if (qid == "d_run") "RUN" else ""),
+                        o.optString("variant", "")
                     )
                 )
             }
             if (list.isNotEmpty()) s.daily = list
+        }
+        if (Catalog.presetById(s.presetId) == null) {
+            s.presetId = "p_standard"
+            s.daily = Catalog.presetQuests("p_standard")
         }
         s.dailyDoneDate = j.optString("dailyDoneDate", "")
         s.dailyCompleted = j.optBoolean("dailyCompleted", false)
@@ -159,7 +168,7 @@ class Game(ctx: Context) {
                 if (sa != null) {
                     for (k in 0 until sa.length()) {
                         val so = sa.optJSONObject(k) ?: continue
-                        sets.add(WorkoutSet(so.optInt("count", 0), so.optDouble("weight", 0.0).toFloat()))
+                        sets.add(WorkoutSet(so.optInt("count", 0), so.optDouble("weight", 0.0).toFloat(), so.optDouble("km", 0.0).toFloat(), so.optString("unit", "")))
                     }
                 }
                 s.workouts.add(
@@ -252,9 +261,11 @@ class Game(ctx: Context) {
                 JSONObject()
                     .put("id", q.id).put("title", q.title).put("target", q.target)
                     .put("unit", q.unit).put("done", q.done).put("xp", q.xp)
+                    .put("mode", q.mode).put("variant", q.variant)
             )
         }
         j.put("daily", daily)
+        j.put("presetId", s.presetId)
         j.put("dailyDoneDate", s.dailyDoneDate)
         j.put("dailyCompleted", s.dailyCompleted)
         val custom = JSONArray()
@@ -270,7 +281,7 @@ class Game(ctx: Context) {
         s.workouts.forEach { w ->
             val sets = JSONArray()
             w.sets.forEach { st ->
-                sets.put(JSONObject().put("count", st.count).put("weight", st.weight.toDouble()))
+                sets.put(JSONObject().put("count", st.count).put("weight", st.weight.toDouble()).put("km", st.km.toDouble()).put("unit", st.unit))
             }
             workouts.put(
                 JSONObject()
@@ -482,6 +493,41 @@ class Game(ctx: Context) {
         bump()
     }
 
+    fun setCardio(id: String, mode: String, variant: String, unit: String, value: Double) {
+        val q = st.daily.firstOrNull { it.id == id } ?: return
+        if (value <= 0.0) return
+        q.mode = mode
+        q.variant = if (mode == "INPLACE") variant else ""
+        q.unit = if (mode == "RUN") "KM" else unit
+        q.target = value
+        bump()
+    }
+
+    fun applyPreset(id: String) {
+        val p = Catalog.presetById(id) ?: return
+        st.presetId = p.id
+        st.daily = Catalog.presetQuests(p.id)
+        pushNotice("[QUEST] Preset: ${p.name}", listOf(p.desc, "Quests set. Nothing else to choose."), "quest")
+        bump()
+    }
+
+    fun logRoutine(routineId: String) {
+        val r = Catalog.routineById(routineId) ?: return
+        if (r.items.isEmpty()) return
+        for (item in r.items) {
+            val set = if (item.km > 0f) {
+                WorkoutSet(0, 0f, item.km, "KM")
+            } else {
+                WorkoutSet(item.count, 0f, 0f, item.unit)
+            }
+            val sets = ArrayList<WorkoutSet>()
+            for (i in 0 until item.sets) sets.add(set)
+            logWorkout(item.name, sets)
+        }
+        pushNotice("[TRAINING] ${r.name} routine logged", listOf("${r.items.size} exercises complete.", "Preset routine done."), "complete")
+        bump()
+    }
+
     private fun completeDaily() {
         st.dailyCompleted = true
         st.streak += 1
@@ -628,7 +674,20 @@ class Game(ctx: Context) {
         }
         if (dailyId != null) {
             val q = st.daily.firstOrNull { it.id == dailyId }
-            if (q != null && !q.done && total >= q.target.toInt()) toggleDaily(dailyId)
+            if (q != null && !q.done && total >= q.target) toggleDaily(dailyId)
+        }
+        if (exercise == "Plank") {
+            val q = st.daily.firstOrNull { it.id == "d_plank" }
+            if (q != null && !q.done && total >= q.target) toggleDaily("d_plank")
+        }
+        if (exercise == "Running") {
+            val q = st.daily.firstOrNull { it.id == "d_run" }
+            val km = sets.sumOf { it.km.toDouble() }
+            if (q != null && !q.done && q.mode != "INPLACE" && km >= q.target) toggleDaily("d_run")
+        }
+        if (exercise == "In-place Cardio") {
+            val q = st.daily.firstOrNull { it.id == "d_run" }
+            if (q != null && !q.done && q.mode == "INPLACE" && total >= q.target) toggleDaily("d_run")
         }
         bump()
     }
@@ -638,6 +697,9 @@ class Game(ctx: Context) {
 
     fun prWeight(exercise: String): Float =
         st.workouts.filter { it.exercise == exercise }.flatMap { it.sets }.maxOfOrNull { it.weight } ?: 0f
+
+    fun prKm(): Float =
+        st.workouts.filter { it.exercise == "Running" }.flatMap { it.sets }.maxOfOrNull { it.km } ?: 0f
 
     // ---------- focus gate ----------
 

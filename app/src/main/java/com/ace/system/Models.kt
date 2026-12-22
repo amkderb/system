@@ -80,6 +80,12 @@ data class GearDef(
 
 data class TitleDef(val id: String, val name: String, val desc: String)
 
+data class DailyPreset(val id: String, val name: String, val desc: String)
+
+data class RoutineItem(val name: String, val sets: Int, val count: Int, val unit: String, val km: Float = 0f)
+
+data class RoutineDef(val id: String, val name: String, val tag: String, val items: List<RoutineItem>)
+
 object Catalog {
     const val SLOT_WEAPON = "WEAPON"
     const val SLOT_ARMOR = "ARMOR"
@@ -122,7 +128,103 @@ object Catalog {
 
     val bosses = listOf("Goblin Scout", "Cave Wolf", "Stone Golem", "Frost Bear", "Wyvern", "Demon Knight", "Gate Guardian", "Monarch's Herald")
     val minions = listOf("Goblin", "Wraith", "Cave Wolf", "Golem", "Shade")
-    val exercises = listOf("Push-ups", "Sit-ups", "Squats", "Plank", "Pull-ups", "Bench Press", "Deadlift")
+    val strengthExercises = listOf("Push-ups", "Sit-ups", "Squats", "Plank", "Pull-ups", "Bench Press", "Deadlift")
+    val cardioExercises = listOf("Running", "In-place Cardio")
+    val exercises = strengthExercises + cardioExercises
+    val cardioVariants = listOf("Jumping Jacks", "High Knees", "Shadow Boxing", "Skipping", "Stairs", "Burpees", "Mountain Climbers")
+
+    val presets: List<DailyPreset> = listOf(
+        DailyPreset("p_light", "Light", "Short day: 15 push-ups, sit-ups, squats and 10 min in-place cardio."),
+        DailyPreset("p_standard", "Standard", "The Daily Quest: 30 push-ups, sit-ups, squats and 20 min in-place cardio. No road needed."),
+        DailyPreset("p_hard", "Hard", "60 push-ups, sit-ups, squats, a 90 sec plank and 30 min in-place cardio."),
+        DailyPreset("p_runner", "Runner", "30 push-ups, sit-ups, squats plus a 5 km run for days you have a route."),
+        DailyPreset("p_stairs", "Stairs", "30 push-ups, sit-ups, squats and 15 min of stairs or skipping in place.")
+    )
+
+    val routines: List<RoutineDef> = listOf(
+        RoutineDef(
+            "r_beginner", "Home Beginner", "EASY",
+            listOf(
+                RoutineItem("Push-ups", 3, 10, "REPS"),
+                RoutineItem("Sit-ups", 3, 10, "REPS"),
+                RoutineItem("Squats", 3, 10, "REPS"),
+                RoutineItem("Plank", 3, 30, "SEC")
+            )
+        ),
+        RoutineDef(
+            "r_standard", "Home Standard", "NORMAL",
+            listOf(
+                RoutineItem("Push-ups", 3, 20, "REPS"),
+                RoutineItem("Sit-ups", 3, 20, "REPS"),
+                RoutineItem("Squats", 3, 20, "REPS"),
+                RoutineItem("Plank", 3, 60, "SEC"),
+                RoutineItem("In-place Cardio", 4, 5, "MIN")
+            )
+        ),
+        RoutineDef(
+            "r_hard", "Home Hard", "HARD",
+            listOf(
+                RoutineItem("Push-ups", 4, 30, "REPS"),
+                RoutineItem("Sit-ups", 4, 30, "REPS"),
+                RoutineItem("Squats", 4, 30, "REPS"),
+                RoutineItem("Plank", 4, 90, "SEC"),
+                RoutineItem("In-place Cardio", 6, 5, "MIN")
+            )
+        ),
+        RoutineDef(
+            "r_cardio", "Cardio In-Place", "20 MIN",
+            listOf(
+                RoutineItem("In-place Cardio", 4, 5, "MIN")
+            )
+        ),
+        RoutineDef(
+            "r_runner", "Runner", "CARDIO",
+            listOf(
+                RoutineItem("Push-ups", 3, 20, "REPS"),
+                RoutineItem("Sit-ups", 3, 20, "REPS"),
+                RoutineItem("Squats", 3, 20, "REPS"),
+                RoutineItem("Running", 1, 0, "KM", 5f)
+            )
+        )
+    )
+
+    fun presetById(id: String): DailyPreset? = presets.firstOrNull { it.id == id }
+
+    fun routineById(id: String): RoutineDef? = routines.firstOrNull { it.id == id }
+
+    fun presetQuests(id: String): MutableList<DailyQuest> = when (id) {
+        "p_light" -> mutableListOf(
+            DailyQuest("d_push", "Push-ups", 15.0, "REPS", false, 20),
+            DailyQuest("d_sit", "Sit-ups", 15.0, "REPS", false, 20),
+            DailyQuest("d_squat", "Squats", 15.0, "REPS", false, 20),
+            DailyQuest("d_run", "Cardio", 10.0, "MIN", false, 25, "INPLACE", "Jumping Jacks")
+        )
+        "p_hard" -> mutableListOf(
+            DailyQuest("d_push", "Push-ups", 60.0, "REPS", false, 20),
+            DailyQuest("d_sit", "Sit-ups", 60.0, "REPS", false, 20),
+            DailyQuest("d_squat", "Squats", 60.0, "REPS", false, 20),
+            DailyQuest("d_plank", "Plank", 90.0, "SEC", false, 20),
+            DailyQuest("d_run", "Cardio", 30.0, "MIN", false, 25, "INPLACE", "Burpees")
+        )
+        "p_runner" -> mutableListOf(
+            DailyQuest("d_push", "Push-ups", 30.0, "REPS", false, 20),
+            DailyQuest("d_sit", "Sit-ups", 30.0, "REPS", false, 20),
+            DailyQuest("d_squat", "Squats", 30.0, "REPS", false, 20),
+            DailyQuest("d_run", "Cardio", 5.0, "KM", false, 25, "RUN", "")
+        )
+        "p_stairs" -> mutableListOf(
+            DailyQuest("d_push", "Push-ups", 30.0, "REPS", false, 20),
+            DailyQuest("d_sit", "Sit-ups", 30.0, "REPS", false, 20),
+            DailyQuest("d_squat", "Squats", 30.0, "REPS", false, 20),
+            DailyQuest("d_run", "Cardio", 15.0, "MIN", false, 25, "INPLACE", "Stairs")
+        )
+        else -> mutableListOf(
+            DailyQuest("d_push", "Push-ups", 30.0, "REPS", false, 20),
+            DailyQuest("d_sit", "Sit-ups", 30.0, "REPS", false, 20),
+            DailyQuest("d_squat", "Squats", 30.0, "REPS", false, 20),
+            DailyQuest("d_run", "Cardio", 20.0, "MIN", false, 25, "INPLACE", "High Knees")
+        )
+    }
     val difficulties = listOf("EASY" to 10, "NORMAL" to 20, "HARD" to 35, "BOSS" to 60)
 
     fun difficultyXp(diff: String): Int = difficulties.firstOrNull { it.first == diff }?.second ?: 20
@@ -158,9 +260,11 @@ data class DailyQuest(
     val id: String,
     val title: String,
     var target: Double,
-    val unit: String,
+    var unit: String,
     var done: Boolean = false,
-    val xp: Int = 20
+    val xp: Int = 20,
+    var mode: String = "",
+    var variant: String = ""
 )
 
 data class CustomQuest(
@@ -171,7 +275,7 @@ data class CustomQuest(
     var done: Boolean = false
 )
 
-data class WorkoutSet(val count: Int, val weight: Float)
+data class WorkoutSet(val count: Int, val weight: Float, val km: Float = 0f, val unit: String = "")
 
 data class WorkoutEntry(
     val id: String,
@@ -199,12 +303,14 @@ data class SysNotice(val id: Long, val title: String, val lines: List<String>, v
 
 data class AriseEvent(val level: Int, val rank: String, val rankLabel: String, val name: String, val mode: String)
 
-fun defaultDaily(): MutableList<DailyQuest> = mutableListOf(
-    DailyQuest("d_push", "Push-ups", 30.0, "REPS", false, 20),
-    DailyQuest("d_sit", "Sit-ups", 30.0, "REPS", false, 20),
-    DailyQuest("d_squat", "Squats", 30.0, "REPS", false, 20),
-    DailyQuest("d_run", "Run", 2.0, "KM", false, 25)
-)
+fun defaultDaily(): MutableList<DailyQuest> = Catalog.presetQuests("p_standard")
+
+fun dailyLabel(q: DailyQuest): String {
+    if (q.id == "d_run") {
+        return if (q.mode == "INPLACE") "Cardio · " + q.variant.ifEmpty { "In-place" } else "Cardio · Run"
+    }
+    return q.title
+}
 
 fun todayStr(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 

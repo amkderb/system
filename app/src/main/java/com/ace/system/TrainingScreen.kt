@@ -27,6 +27,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -57,21 +59,59 @@ fun TrainingScreen(game: Game) {
         }
     }
     val isPlank = exercise == "Plank"
+    val isCardioMin = exercise == "In-place Cardio"
+    val setUnit = when { isPlank -> "sec"; isCardioMin -> "min"; else -> "reps" }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         SysWindow {
+            SysHeader("PRESET ROUTINES", "${Catalog.routines.size} READY")
+            Spacer(Modifier.height(6.dp))
+            Text("ONE TAP LOGS THE WHOLE ROUTINE. NO SETUP, NO CHOOSING.", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
+            Spacer(Modifier.height(8.dp))
+            Catalog.routines.forEach { r ->
+                Text(
+                    r.name.uppercase() + " · " + r.tag,
+                    color = C.Text, fontSize = 12.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    r.items.joinToString(" · ") { item ->
+                        if (item.km > 0f) "${item.name} ${fmtW(item.km)} km"
+                        else "${item.name} ${item.sets}×${item.count}" + when (item.unit) {
+                            "SEC" -> "s"
+                            "MIN" -> " min"
+                            else -> ""
+                        }
+                    },
+                    color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                SysButton(
+                    "LOG ROUTINE",
+                    color = C.Cyan,
+                    modifier = Modifier.semantics { contentDescription = "log routine ${r.name}" }
+                ) { game.logRoutine(r.id) }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+
+        SysWindow {
             SysHeader("WORKOUT LOG")
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Catalog.exercises.forEach { ex ->
-                    SysChip(ex, exercise == ex) {
-                        if (exercise != ex) {
-                            exercise = ex
-                            session = emptyList()
-                            countText = ""
-                            weightText = ""
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Catalog.exercises.chunked(3).forEach { rowEx ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowEx.forEach { ex ->
+                            SysChip(ex, exercise == ex) {
+                                if (exercise != ex) {
+                                    exercise = ex
+                                    session = emptyList()
+                                    countText = ""
+                                    weightText = ""
+                                }
+                            }
                         }
                     }
                 }
@@ -80,7 +120,7 @@ fun TrainingScreen(game: Game) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(1.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(if (isPlank) "SECONDS" else "REPS", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
+                    Text(if (isPlank) "SECONDS" else if (isCardioMin) "MINUTES" else "REPS", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
                     Spacer(Modifier.height(4.dp))
                     SysField(countText, { v -> countText = v.filter { it.isDigit() }.take(5) }, "TYPE", numeric = true)
                 }
@@ -107,7 +147,7 @@ fun TrainingScreen(game: Game) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("SET ${i + 1}", color = C.Cyan, fontSize = 11.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp, modifier = Modifier.width(54.dp))
                         Text(
-                            "${set.count} ${if (isPlank) "sec" else "reps"}" + (if (set.weight > 0f) " × ${fmtW(set.weight)} kg" else ""),
+                            "${set.count} $setUnit" + (if (set.weight > 0f) " × ${fmtW(set.weight)} kg" else ""),
                             color = C.Text, fontSize = 11.sp, fontFamily = C.Mono
                         )
                     }
@@ -121,7 +161,7 @@ fun TrainingScreen(game: Game) {
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Text("Log 30 push-ups, sit-ups or squats and the System clears that daily quest for you.", color = C.Dim, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
+            Text("Log 30 push-ups, sit-ups or squats and the System clears that daily quest for you. Cardio is logged in minutes, Running in km.", color = C.Dim, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
         }
 
         SysWindow {
@@ -169,7 +209,7 @@ fun TrainingScreen(game: Game) {
             SysHeader("PERSONAL RECORDS", exercise.uppercase())
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatBlock("PR ${if (isPlank) "TIME" else "REPS"}", "${game.prCount(exercise)}", C.Cyan, Modifier.weight(1f))
+                StatBlock("PR ${if (isPlank || isCardioMin) "TIME" else "REPS"}", "${game.prCount(exercise)}", C.Cyan, Modifier.weight(1f))
                 StatBlock("PR WEIGHT", "${fmtW(game.prWeight(exercise))} KG", C.Gold, Modifier.weight(1f))
                 StatBlock("SESSIONS", "${history.size}", C.Glow, Modifier.weight(1f))
             }
@@ -203,8 +243,7 @@ fun TrainingScreen(game: Game) {
 
 private fun formatSets(w: WorkoutEntry, plank: Boolean): String {
     return w.sets.joinToString(" · ") { st ->
-        val unit = if (plank) "s" else "×"
-        val base = if (plank) "${st.count}s" else "${st.count}×"
+        val base = if (plank) "${st.count}s" else if (w.exercise == "In-place Cardio") "${st.count} min" else "${st.count}×"
         base + (if (st.weight > 0f) " @ ${fmtW(st.weight)}kg" else "")
     }
 }
