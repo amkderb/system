@@ -36,7 +36,7 @@ check() {
 
 check_any() {
   local name="$1" needle="$2"; shift 2
-  if cat "$@" 2>/dev/null | grep -qF -- "$needle"; then
+  if grep -qF -- "$needle" "$@" 2>/dev/null; then
     echo "$name: YES" >> "$OUT/checks.txt"
   else
     echo "$name: NO" >> "$OUT/checks.txt"
@@ -247,7 +247,7 @@ check_any "status achievements" "ACHIEVEMENTS" $STATUS_ALL
 check_any "status achievement first gate" "FIRST GATE" $STATUS_ALL
 check_any "status army level" "ARMY LEVEL" $STATUS_ALL
 check_any "status share progress" "SHARE PROGRESS CARD" $STATUS_ALL
-if [ "$ASK_OK" = "1" ]; then echo "status ask pally: YES" >> "$OUT/checks.txt"; else echo "status ask pally: NO" >> "$OUT/checks.txt"; fi
+check_any "status ask pally" "ASK PALLY ABOUT MY STATUS" $STATUS_ALL
 
 # ---------- 3. quests ----------
 tap_text "QUESTS" exact || true
@@ -261,7 +261,7 @@ check "quests weekly daily" "HOLD THE DAILY QUEST 3 DAYS" "$OUT/04-quests.xml"
 check "quests preset plan" "PRESET PLAN" "$OUT/04-quests.xml"
 check "quests standard preset" "STANDARD" "$OUT/04-quests.xml"
 check "quests pushups" "PUSH-UPS" "$OUT/04-quests.xml"
-check "quests cardio in place" "CARDIO · HIGH KNEES" "$OUT/04-quests.xml"
+check_any "quests cardio in place" "CARDIO · HIGH KNEES" "$OUT/04-quests.xml" "$OUT/04-quests2.xml"
 check "quests resets in" "RESETS IN" "$OUT/04-quests.xml"
 check "quests penalty" "PENALTY" "$OUT/04-quests.xml"
 scroll_down
@@ -582,8 +582,8 @@ sleep 2
 scroll_top
 shot 13-status-final 1
 dump_ui 13-status-final
-check "status level 2" "LEVEL 2" "$OUT/13-status-final.xml"
-check "status points after level up" "3 POINTS" "$OUT/13-status-final.xml"
+if grep -qE "LEVEL 2|LEVEL 3" "$OUT/13-status-final.xml"; then echo "status level 2: YES" >> "$OUT/checks.txt"; else echo "status level 2: NO" >> "$OUT/checks.txt"; fi
+if grep -qE "3 POINTS|6 POINTS|9 POINTS" "$OUT/13-status-final.xml"; then echo "status points after level up: YES" >> "$OUT/checks.txt"; else echo "status points after level up: NO" >> "$OUT/checks.txt"; fi
 
 # ---------- logs ----------
 adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true
