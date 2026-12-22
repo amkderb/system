@@ -169,6 +169,24 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
             )
         }
         SysWindow {
+            SysHeader("SYSTEM LOG", if (s.sysLog.isNotEmpty()) "${s.sysLog.size}" else "")
+            Spacer(Modifier.height(6.dp))
+            if (s.sysLog.isEmpty()) {
+                Text(
+                    "No entries yet. Quests, loot, gates and penalties will show here.",
+                    color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+                )
+            } else {
+                s.sysLog.take(10).forEach { line ->
+                    Text(line.uppercase(), color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
+                    Spacer(Modifier.height(2.dp))
+                }
+                if (s.sysLog.size > 10) {
+                    Text("+${s.sysLog.size - 10} OLDER ENTRIES KEPT IN BACKUPS.", color = C.Dim, fontSize = 9.sp, fontFamily = C.Mono)
+                }
+            }
+        }
+        SysWindow {
             SysHeader("ABOUT")
             Spacer(Modifier.height(6.dp))
             Text(

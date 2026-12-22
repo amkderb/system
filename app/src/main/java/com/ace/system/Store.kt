@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 import kotlin.random.Random
 
 class GameState {
@@ -59,6 +60,7 @@ class GameState {
     var weeklyClaimed: MutableList<String> = mutableListOf()
     var streakHistory: MutableList<String> = mutableListOf()
     var lastRoutine: MutableMap<String, String> = mutableMapOf()
+    var sysLog: MutableList<String> = mutableListOf()
 }
 
 class Game(ctx: Context) {
@@ -84,6 +86,11 @@ class Game(ctx: Context) {
         notices.add(SysNotice(seq++, title, lines, kind))
         if (notices.size > 6) {
             try { notices.removeAt(0) } catch (_: Throwable) {}
+        }
+        try {
+            st.sysLog.add(0, "${shortDate(System.currentTimeMillis()).uppercase(Locale.US)} · $title")
+            while (st.sysLog.size > 40) st.sysLog.removeAt(st.sysLog.size - 1)
+        } catch (_: Throwable) {
         }
     }
 
@@ -242,6 +249,7 @@ class Game(ctx: Context) {
                 s.lastRoutine[k] = lr.optString(k)
             }
         }
+        s.sysLog = parseArray(j.optJSONArray("sysLog")).toMutableList()
         return s
     }
 
@@ -359,6 +367,9 @@ class Game(ctx: Context) {
         val lr = JSONObject()
         s.lastRoutine.forEach { (k, v) -> lr.put(k, v) }
         j.put("lastRoutine", lr)
+        val lg = JSONArray()
+        s.sysLog.forEach { lg.put(it) }
+        j.put("sysLog", lg)
         return j
     }
 
@@ -385,7 +396,7 @@ class Game(ctx: Context) {
 
     fun coinMult(): Float = 1f + bonusCoinPct() / 100f
 
-    fun maxHp(): Int = 100 + (st.vit - 10) * 5 + gearHp() + (st.level - 1) * 2
+    fun maxHp(): Int = 100 + (st.vit - 10) * 5 + gearHp() + (st.level - 1) * 2 + shadowHp()
 
     // ---------- onboarding and profile ----------
 
@@ -438,6 +449,11 @@ class Game(ctx: Context) {
             st.hp = maxHp()
             val r = rankForLevel(st.level)
             val rankUp = r.id != oldRank
+            if (rankUp) {
+                val bonus = 50 * (RANKS.indexOfFirst { it.id == r.id } + 1).coerceAtLeast(1)
+                st.coins += bonus
+                pushNotice("[RANK] ${r.label}", listOf("You climbed to ${r.label}.", "Rank up reward: +$bonus coins"), "complete")
+            }
             arise = AriseEvent(st.level, r.id, r.label, st.name, if (rankUp) "RANK" else "LEVEL")
             if (st.sound) SoundFx.play(appCtx, "level")
             checkTitles()
@@ -783,7 +799,7 @@ class Game(ctx: Context) {
 
     fun finishFocus(minutes: Int) {
         val info = gateRank(minutes)
-        val xpRaw = (minutes * 4 * info.mult).toInt().coerceAtLeast(4)
+        val xpRaw = (minutes * 4 * info.mult * shadowGateXpMult()).toInt().coerceAtLeast(4)
         val xpGained = (xpRaw * xpMult()).toInt().coerceAtLeast(1)
         val rawCoins = ((minutes * 0.8f + 1f) * (1f + info.tier * 0.2f))
         val coins = (rawCoins * coinMult() * shadowCoinMult()).toInt().coerceAtLeast(2)
@@ -896,7 +912,35 @@ class Game(ctx: Context) {
         return true
     }
 
-    fun shadowCoinMult(): Float = 1f + 0.05f * st.shadows.size
+    private fun shadowPct(kind: String): Int =
+        st.shadows.mapNotNull { Catalog.shadowById(it) }.filter { it.kind == kind }.sumOf { it.value }
+
+    fun shadowCoinMult(): Float = 1f + shadowPct("coins") / 100f
+
+    fun shadowGateXpMult(): Float = 1f + shadowPct("gatexp") / 100f
+
+    fun shadowHp(): Int = shadowPct("hp")
+
+    fun gateCoinPreview(minutes: Int): Int {
+        val info = gateRank(minutes)
+        val raw = ((minutes * 0.8f + 1f) * (1f + info.tier * 0.2f))
+        return (raw * coinMult() * shadowCoinMult()).toInt().coerceAtLeast(2)
+    }
+
+    fun gateXpPreview(minutes: Int): Int {
+        val info = gateRank(minutes)
+        return (minutes * 4 * info.mult * shadowGateXpMult() * xpMult()).toInt().coerceAtLeast(4)
+    }
+
+    fun failGate(minutes: Int) {
+        val info = gateRank(minutes)
+        pushNotice(
+            "[GATE] Gate Collapsed",
+            listOf("You left the ${info.label} gate before ${info.boss} fell.", "No reward. No gate counted. Stay inside the gate."),
+            "penalty"
+        )
+        bump()
+    }
 
     fun resetTodayQuests() {
         val day = todayStr()

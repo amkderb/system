@@ -212,10 +212,27 @@ check "status shadow" "SHADOW COMPANION" "$OUT/03-status.xml"
 check "status streak" "STREAK" "$OUT/03-status.xml"
 check "status streak calendar" "STREAK CALENDAR" "$OUT/03-status.xml"
 check "status streak 14 days" "LAST 14 DAYS" "$OUT/03-status.xml"
-adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 30 / 100)) 300 || true
+check "status next rank" "NEXT RANK" "$OUT/03-status.xml"
+adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 34 / 100)) 300 || true
 sleep 2
-dump_ui 03-status-bottom
-check "status ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/03-status-bottom.xml"
+shot 03-status-mid 1
+dump_ui 03-status-mid
+check "status hunter record" "HUNTER RECORD" "$OUT/03-status-mid.xml"
+check "status total xp" "TOTAL XP" "$OUT/03-status-mid.xml"
+check "status active days" "ACTIVE DAYS" "$OUT/03-status-mid.xml"
+check "status rank ladder" "RANK LADDER" "$OUT/03-status-mid.xml"
+check "status rank ladder monarch" "SHADOW MONARCH" "$OUT/03-status-mid.xml"
+check "status shadow army" "SHADOW ARMY" "$OUT/03-status-mid.xml"
+check "status shadow ash wraith" "ASH WRAITH" "$OUT/03-status-mid.xml"
+check "status shadow gate xp" "+5% GATE XP" "$OUT/03-status-mid.xml"
+ASK_OK=0
+for _i in 1 2 3 4 5; do
+  dump_ui 03-status-bottom
+  if grep -qF "ASK PALLY ABOUT MY STATUS" "$OUT/03-status-bottom.xml"; then ASK_OK=1; break; fi
+  adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 36 / 100)) 300 || true
+  sleep 2
+done
+if [ "$ASK_OK" = "1" ]; then echo "status ask pally: YES" >> "$OUT/checks.txt"; else echo "status ask pally: NO" >> "$OUT/checks.txt"; fi
 
 # ---------- 3. quests ----------
 tap_text "QUESTS" exact || true
@@ -395,6 +412,22 @@ if [ "$GATE_OK" = "1" ]; then echo "gate cleared and counted: YES" >> "$OUT/chec
 check "gate history row" "E- GATE · 1 MIN" "$OUT/09c-gate-cleared.xml"
 dump_ui last
 if grep -qF "TAP TO CONTINUE" "$OUT/last.xml"; then tap_text "TAP TO CONTINUE" exact || true; sleep 2; fi
+# second gate: leaving the app collapses it with no reward
+tap_text "1 MIN" exact || true
+sleep 1
+tap_text "START GATE" exact || true
+sleep 3
+shot 09d-gate-again 1
+dump_ui 09d-gate-again
+check "gate second run active" "LEAVE GATE" "$OUT/09d-gate-again.xml"
+adb shell input keyevent 3 || true
+sleep 3
+adb shell am start -W -n "$PKG/.MainActivity" > "$OUT/09e-restart.txt" 2>&1 || true
+sleep 3
+shot 09e-gate-collapsed 1
+dump_ui 09e-gate-collapsed
+if grep -qF "GATES 1 ·" "$OUT/09e-gate-collapsed.xml"; then echo "gate collapse no reward: YES" >> "$OUT/checks.txt"; else echo "gate collapse no reward: NO" >> "$OUT/checks.txt"; fi
+if grep -qF "LEAVE GATE" "$OUT/09e-gate-collapsed.xml"; then echo "gate collapse stopped run: NO" >> "$OUT/checks.txt"; else echo "gate collapse stopped run: YES" >> "$OUT/checks.txt"; fi
 
 # ---------- 7. armory ----------
 tap_text "ARMORY" exact || true
@@ -434,7 +467,7 @@ check "settings export" "EXPORT BACKUP" "$OUT/11-settings.xml"
 check "settings import" "IMPORT BACKUP" "$OUT/11-settings.xml"
 check "settings dark lock button" "OPEN DARK LOCK" "$OUT/11-settings.xml"
 check "settings ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/11-settings.xml"
-check "settings version" "SYSTEM v1.2" "$OUT/11-settings.xml"
+check "settings version" "SYSTEM v1.3" "$OUT/11-settings.xml"
 check "settings sound" "SOUND" "$OUT/11-settings.xml"
 check "settings reminders" "DAILY REMINDERS" "$OUT/11-settings.xml"
 check "settings reset today" "RESET TODAY'S QUESTS" "$OUT/11-settings.xml"
@@ -443,6 +476,13 @@ tap_scroll "EXPORT BACKUP" 3 || true
 sleep 2
 adb shell ls /sdcard/Download/System 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true
 if grep -qi "system-backup.json" "$OUT/export_ls.txt"; then echo "settings backup exported: YES" >> "$OUT/checks.txt"; else echo "settings backup exported: NO" >> "$OUT/checks.txt"; fi
+scroll_down
+scroll_down
+shot 11b-settings-log 1
+dump_ui 11b-settings-log
+check "settings system log" "SYSTEM LOG" "$OUT/11b-settings-log.xml"
+check "settings log gate collapsed" "GATE COLLAPSED" "$OUT/11b-settings-log.xml"
+check "settings log daily complete" "DAILY QUEST COMPLETE" "$OUT/11b-settings-log.xml"
 scroll_top
 tap_scroll "OPEN DARK LOCK" 3 || true
 sleep 3

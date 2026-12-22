@@ -36,6 +36,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
+object GateWatch {
+    var onLeftApp: (() -> Unit)? = null
+}
+
 @Composable
 fun GateScreen(game: Game) {
     val rev = game.rev
@@ -50,7 +54,18 @@ fun GateScreen(game: Game) {
     val view = LocalView.current
     DisposableEffect(running) {
         view.keepScreenOn = running
-        onDispose { view.keepScreenOn = false }
+        if (running) {
+            GateWatch.onLeftApp = {
+                if (running) {
+                    running = false
+                    game.failGate(minutes)
+                }
+            }
+        }
+        onDispose {
+            view.keepScreenOn = false
+            GateWatch.onLeftApp = null
+        }
     }
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
@@ -67,8 +82,8 @@ fun GateScreen(game: Game) {
     if (running) {
         GateRun(game, minutes, total, remain, slain, onLeave = { running = false })
     } else {
-        val xpPreview = (minutes * 4 * info.mult * game.xpMult()).toInt().coerceAtLeast(4)
-        val coinPreview = (((minutes * 0.8f + 1f) * (1f + info.tier * 0.2f)) * game.coinMult()).toInt().coerceAtLeast(2)
+        val xpPreview = game.gateXpPreview(minutes)
+        val coinPreview = game.gateCoinPreview(minutes)
         val bestRank = s.focusHistory.maxByOrNull { gateRank(it.minutes).tier }?.rank ?: "—"
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),

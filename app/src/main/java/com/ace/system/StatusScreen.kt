@@ -72,6 +72,15 @@ fun StatusScreen(game: Game) {
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.5.sp
                     )
+                    val nextRank = RANKS.firstOrNull { it.minLevel > s.level }
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (nextRank != null) "NEXT RANK: ${nextRank.label} AT LEVEL ${nextRank.minLevel}" else "MAX RANK REACHED",
+                        color = C.Muted,
+                        fontSize = 9.sp,
+                        fontFamily = C.Mono,
+                        letterSpacing = 1.sp
+                    )
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -160,22 +169,29 @@ fun StatusScreen(game: Game) {
                 fontFamily = C.Mono,
                 lineHeight = 14.sp
             )
-            if (s.shadows.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "ARISEN SHADOWS (${s.shadows.size}/${Catalog.shadows.size})",
-                    color = C.Cyan, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp
-                )
-                Spacer(Modifier.height(4.dp))
-                s.shadows.forEach { id ->
-                    Catalog.shadowById(id)?.let { sh ->
-                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(sh.name.uppercase(), color = C.Text, fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                            Text(sh.passive.uppercase(), color = C.Purple, fontSize = 9.sp, fontFamily = C.Mono)
-                        }
-                    }
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "SHADOW ARMY · ${s.shadows.size}/${Catalog.shadows.size} ARISEN",
+                color = C.Cyan, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Catalog.shadows.forEach { sh ->
+                val owned = s.shadows.contains(sh.id)
+                Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        sh.name.uppercase(),
+                        color = if (owned) C.Text else C.Muted,
+                        fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        sh.passive.uppercase() + if (owned) "" else " · LOCKED",
+                        color = if (owned) C.Purple else C.Dim,
+                        fontSize = 9.sp, fontFamily = C.Mono
+                    )
                 }
-            } else if (s.level >= 5) {
+            }
+            if (s.level >= 5 && s.shadows.isEmpty() && !s.pendingArise) {
                 Spacer(Modifier.height(6.dp))
                 Text("Clear a gate, then ARISE your first shadow.", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono)
             }
@@ -183,6 +199,51 @@ fun StatusScreen(game: Game) {
                 Spacer(Modifier.height(8.dp))
                 SysButton("ARISE", color = C.Purple) { game.ariseShadow() }
             }
+        }
+        SysWindow {
+            SysHeader("HUNTER RECORD")
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBlock("TOTAL XP", "${s.totalXp}", C.Glow, Modifier.weight(1f))
+                StatBlock("QUESTS CLEARED", "${s.totalQuestsDone}", C.Cyan, Modifier.weight(1f))
+                StatBlock("WORKOUTS", "${s.workouts.size}", C.Green, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatBlock("GATES CLEARED", "${s.totalGates}", C.Danger, Modifier.weight(1f))
+                StatBlock("FOCUS MIN", "${s.totalFocusMin}", C.Gold, Modifier.weight(1f))
+                StatBlock("ACTIVE DAYS", "${s.streakHistory.size}", C.Purple, Modifier.weight(1f))
+            }
+        }
+        SysWindow {
+            SysHeader("RANK LADDER")
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                RANKS.forEach { r ->
+                    val reached = s.level >= r.minLevel
+                    val current = r.id == rank.id
+                    Column(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(if (current) r.color.copy(alpha = 0.22f) else Color(0x66070F1C))
+                            .border(
+                                1.dp,
+                                if (current) r.color else if (reached) r.color.copy(alpha = 0.5f) else C.Border.copy(alpha = 0.25f),
+                                RoundedCornerShape(4.dp)
+                            )
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(r.id, color = if (reached) r.color else C.Dim, fontSize = 13.sp, fontFamily = C.Mono, fontWeight = FontWeight.Black)
+                        Text("Lv${r.minLevel}", color = if (reached) C.Muted else C.Dim, fontSize = 7.sp, fontFamily = C.Mono)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "CLIMB: E → D → C → B → A → S → NATIONAL → SHADOW MONARCH",
+                color = C.Muted, fontSize = 8.sp, fontFamily = C.Mono, letterSpacing = 0.6.sp, lineHeight = 12.sp
+            )
         }
         SysWindow {
             SysHeader("TITLE")

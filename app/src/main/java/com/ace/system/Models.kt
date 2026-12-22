@@ -82,7 +82,7 @@ data class TitleDef(val id: String, val name: String, val desc: String)
 
 data class DailyPreset(val id: String, val name: String, val desc: String)
 
-data class ShadowDef(val id: String, val name: String, val passive: String)
+data class ShadowDef(val id: String, val name: String, val passive: String, val kind: String = "coins", val value: Int = 5)
 
 data class WeeklyDef(val id: String, val title: String, val goal: Int, val coins: Int, val xp: Int)
 
@@ -193,12 +193,12 @@ object Catalog {
     )
 
     val shadows: List<ShadowDef> = listOf(
-        ShadowDef("s_ash", "Ash Wraith", "+5% gate coins"),
-        ShadowDef("s_iron", "Iron Shade", "+5% gate coins"),
-        ShadowDef("s_gloom", "Gloom Knight", "+5% gate coins"),
-        ShadowDef("s_dusk", "Dusk Stalker", "+5% gate coins"),
-        ShadowDef("s_bone", "Bone Warden", "+5% gate coins"),
-        ShadowDef("s_night", "Night Reaper", "+5% gate coins")
+        ShadowDef("s_ash", "Ash Wraith", "+5% gate coins", "coins", 5),
+        ShadowDef("s_iron", "Iron Shade", "+5% gate XP", "gatexp", 5),
+        ShadowDef("s_gloom", "Gloom Knight", "+10 max HP", "hp", 10),
+        ShadowDef("s_dusk", "Dusk Stalker", "+10% gate coins", "coins", 10),
+        ShadowDef("s_bone", "Bone Warden", "+10% gate XP", "gatexp", 10),
+        ShadowDef("s_night", "Night Reaper", "+25 max HP", "hp", 25)
     )
 
     fun shadowById(id: String): ShadowDef? = shadows.firstOrNull { it.id == id }

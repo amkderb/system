@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
@@ -51,11 +52,16 @@ fun TrainingScreen(game: Game) {
     var restOn by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     val focus = LocalFocusManager.current
+    val ctx = LocalContext.current
     LaunchedEffect(restOn) {
         while (restOn && restRemain > 0) {
             delay(1000L)
             restRemain -= 1
-            if (restRemain <= 0) restOn = false
+            if (restRemain <= 0) {
+                restOn = false
+                try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Throwable) {}
+                if (game.st.sound) SoundFx.play(ctx, "complete")
+            }
         }
     }
     LaunchedEffect(running) {
@@ -65,6 +71,7 @@ fun TrainingScreen(game: Game) {
             if (remain == 0) {
                 running = false
                 try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Throwable) {}
+                if (game.st.sound) SoundFx.play(ctx, "complete")
                 game.pushNotice("[TIMER] Time's up", listOf("$timerTotal seconds complete.", "Get back to the set."), "quest")
             }
         }

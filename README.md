@@ -11,9 +11,13 @@ A Solo Leveling style life app for one phone, built offline.
 - Armory: gear with rarity (common / rare / epic / legendary), shop, titles, potions, coins
 - ARISE level-up / rank-up moment with haptics and the shadow companion
 - Ask Pally share button, JSON backup export and import, everything stored on the phone
-- Weekly quests (5 gates, 3 Daily Quest days), ARISE shadow soldiers from cleared gates (each +5% gate coins), 14-day streak calendar
-- Daily reminders (18:00 Quest nudge, 23:00 penalty warning) with a Settings toggle, workout rest timer, routine last-done dates, sound chimes, reset today's quests
+- Weekly quests (5 gates, 3 Daily Quest days), ARISE shadow soldiers from cleared gates, 14-day streak calendar
+- Shadow army of 6 named shadows, each with its own passive (+gate coins, +gate XP or +max HP), listed on Status with what is still locked
+- Hunter Record totals and a rank ladder from E-Rank to Shadow Monarch, with the level of your next rank
+- Focus Gates collapse if you leave the app before the boss falls: no reward, no gate counted, logged in the System Log
+- Daily reminders (18:00 Quest nudge, 23:00 penalty warning) with a Settings toggle, workout rest timer, routine last-done dates, timer and rest chimes, reset today's quests
+- Persistent System Log in Settings (last 40 events, kept in backups) and a coin reward for every rank up
 - No ads, no accounts, no Play Services
 
-Version 1.2 / versionCode 3. Package com.ace.system. Kotlin + Jetpack Compose, minSdk 26, target 35.
+Version 1.3 / versionCode 4. Package com.ace.system. Kotlin + Jetpack Compose, minSdk 26, target 35.
 Built by GitHub Actions (.github/workflows/build.yml -> release tag latest, gauntlet.yml -> emulator check).

@@ -42,6 +42,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent { SystemRoot() }
     }
+
+    override fun onStop() {
+        super.onStop()
+        try { GateWatch.onLeftApp?.invoke() } catch (_: Throwable) {}
+    }
 }
 
 @Composable
