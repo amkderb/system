@@ -90,6 +90,10 @@ data class RoutineItem(val name: String, val sets: Int, val count: Int, val unit
 
 data class RoutineDef(val id: String, val name: String, val tag: String, val items: List<RoutineItem>)
 
+data class DailyMod(val id: String, val name: String, val desc: String)
+
+data class AchievementDef(val id: String, val name: String, val desc: String)
+
 object Catalog {
     const val SLOT_WEAPON = "WEAPON"
     const val SLOT_ARMOR = "ARMOR"
@@ -137,12 +141,37 @@ object Catalog {
     val exercises = strengthExercises + cardioExercises
     val cardioVariants = listOf("Jumping Jacks", "High Knees", "Shadow Boxing", "Skipping", "Stairs", "Burpees", "Mountain Climbers")
 
+    val achievements: List<AchievementDef> = listOf(
+        AchievementDef("a_first_gate", "First Gate", "Clear your first Focus Gate."),
+        AchievementDef("a_gate10", "Gate Breaker", "Clear 10 Focus Gates."),
+        AchievementDef("a_gate25", "Gate Slayer", "Clear 25 Focus Gates."),
+        AchievementDef("a_focus100", "Focused", "Spend 100 minutes inside gates."),
+        AchievementDef("a_focus500", "Deep Focus", "Spend 500 minutes inside gates."),
+        AchievementDef("a_streak7", "Iron Will", "Hold a 7-day streak."),
+        AchievementDef("a_streak30", "Unbroken", "Hold a 30-day streak."),
+        AchievementDef("a_lv10", "D-Rank", "Reach Level 10."),
+        AchievementDef("a_lv25", "C-Rank", "Reach Level 25."),
+        AchievementDef("a_shadow3", "Shadow Squad", "Arise 3 shadows."),
+        AchievementDef("a_shadow6", "Full Shadow Army", "Arise all 6 shadows."),
+        AchievementDef("a_workout10", "Iron Habit", "Log 10 workouts."),
+        AchievementDef("a_workout25", "Gym Rat", "Log 25 workouts."),
+        AchievementDef("a_coin500", "Treasury", "Hold 500 coins at once.")
+    )
+
+    val dailyMods: List<DailyMod> = listOf(
+        DailyMod("mod_coins", "COIN RUSH", "+25% coins from quests and gates today."),
+        DailyMod("mod_xp", "XP SURGE", "+20% XP from everything today."),
+        DailyMod("mod_gate", "GATE FRENZY", "+25% gate XP and coins today."),
+        DailyMod("mod_loot", "LOOT LUCK", "+10% loot chance inside gates today.")
+    )
+
     val presets: List<DailyPreset> = listOf(
         DailyPreset("p_light", "Light", "Short day: 15 push-ups, sit-ups, squats and 10 min in-place cardio."),
         DailyPreset("p_standard", "Standard", "The Daily Quest: 30 push-ups, sit-ups, squats and 20 min in-place cardio. No road needed."),
         DailyPreset("p_hard", "Hard", "60 push-ups, sit-ups, squats, a 90 sec plank and 30 min in-place cardio."),
         DailyPreset("p_runner", "Runner", "30 push-ups, sit-ups, squats plus a 5 km run for days you have a route."),
-        DailyPreset("p_stairs", "Stairs", "30 push-ups, sit-ups, squats and 15 min of stairs or skipping in place.")
+        DailyPreset("p_stairs", "Stairs", "30 push-ups, sit-ups, squats and 15 min of stairs or skipping in place."),
+        DailyPreset("p_power", "Power", "45 push-ups, sit-ups, squats, a 60 sec plank and 25 min in-place cardio.")
     )
 
     val routines: List<RoutineDef> = listOf(
@@ -179,6 +208,26 @@ object Catalog {
             "r_cardio", "Cardio In-Place", "20 MIN",
             listOf(
                 RoutineItem("In-place Cardio", 4, 5, "MIN")
+            )
+        ),
+        RoutineDef(
+            "r_quick", "Quick 10", "EASY",
+            listOf(
+                RoutineItem("Push-ups", 2, 10, "REPS"),
+                RoutineItem("Sit-ups", 2, 10, "REPS"),
+                RoutineItem("Squats", 2, 10, "REPS"),
+                RoutineItem("Plank", 2, 30, "SEC"),
+                RoutineItem("In-place Cardio", 2, 5, "MIN")
+            )
+        ),
+        RoutineDef(
+            "r_shadow", "Shadow Circuit", "HARD",
+            listOf(
+                RoutineItem("Push-ups", 5, 25, "REPS"),
+                RoutineItem("Sit-ups", 5, 25, "REPS"),
+                RoutineItem("Squats", 5, 25, "REPS"),
+                RoutineItem("Plank", 5, 60, "SEC"),
+                RoutineItem("In-place Cardio", 6, 5, "MIN")
             )
         ),
         RoutineDef(
@@ -233,6 +282,13 @@ object Catalog {
             DailyQuest("d_sit", "Sit-ups", 30.0, "REPS", false, 20),
             DailyQuest("d_squat", "Squats", 30.0, "REPS", false, 20),
             DailyQuest("d_run", "Cardio", 5.0, "KM", false, 25, "RUN", "")
+        )
+        "p_power" -> mutableListOf(
+            DailyQuest("d_push", "Push-ups", 45.0, "REPS", false, 24),
+            DailyQuest("d_sit", "Sit-ups", 45.0, "REPS", false, 24),
+            DailyQuest("d_squat", "Squats", 45.0, "REPS", false, 24),
+            DailyQuest("d_plank", "Plank", 60.0, "SEC", false, 24),
+            DailyQuest("d_run", "Cardio", 25.0, "MIN", false, 25, "INPLACE", "Mountain Climbers")
         )
         "p_stairs" -> mutableListOf(
             DailyQuest("d_push", "Push-ups", 30.0, "REPS", false, 20),
@@ -382,4 +438,48 @@ fun dayLetter(offset: Int): String {
     val cal = Calendar.getInstance()
     cal.add(Calendar.DAY_OF_YEAR, offset)
     return SimpleDateFormat("EE", Locale.US).format(cal.time).substring(0, 1).uppercase(Locale.US)
+}
+
+fun todayModifier(): DailyMod {
+    val idx = Math.floorMod(todayStr().hashCode(), Catalog.dailyMods.size)
+    return Catalog.dailyMods[idx]
+}
+
+fun millisToMonday(now: Long): Long {
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = now
+    cal.set(Calendar.HOUR_OF_DAY, 0)
+    cal.set(Calendar.MINUTE, 0)
+    cal.set(Calendar.SECOND, 0)
+    cal.set(Calendar.MILLISECOND, 0)
+    val dow = cal.get(Calendar.DAY_OF_WEEK)
+    val add = if (dow == Calendar.MONDAY) 7 else (Calendar.MONDAY - dow + 7) % 7
+    cal.add(Calendar.DAY_OF_YEAR, add)
+    return (cal.timeInMillis - now).coerceAtLeast(0L)
+}
+
+fun fmtDaysHrs(ms: Long): String {
+    val h = (ms / 3600000L).toInt()
+    return "${h / 24}D ${"%02d".format(h % 24)}H"
+}
+
+fun weekDates(): List<String> {
+    val base = weekKeyNow()
+    val out = ArrayList<String>()
+    try {
+        val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val d = sdf.parse(base)
+        if (d != null) {
+            val cal = Calendar.getInstance()
+            cal.time = d
+            for (i in 0..6) {
+                out.add(sdf.format(cal.time))
+                cal.add(Calendar.DAY_OF_YEAR, 1)
+            }
+            return out
+        }
+    } catch (_: Throwable) {
+    }
+    for (i in 0..6) out.add(base)
+    return out
 }

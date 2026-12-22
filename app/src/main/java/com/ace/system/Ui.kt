@@ -412,3 +412,18 @@ fun buildStatsText(game: Game): String {
     sb.append("What should I do next?")
     return sb.toString()
 }
+
+fun buildProgressCard(game: Game): String {
+    val s = game.st
+    val rank = rankForLevel(s.level)
+    val unlockedAch = Catalog.achievements.count { game.achUnlocked(it.id) }
+    val sb = StringBuilder()
+    sb.appendLine("⚔ SYSTEM PROGRESS — ${s.name}")
+    sb.appendLine("Level ${s.level} · ${rank.label} · Title: ${Catalog.titleById(s.titleEquipped)?.name ?: "Awakened"}")
+    sb.appendLine("Streak ${s.streak} (best ${s.bestStreak}) · Coins ${s.coins}")
+    sb.appendLine("Gates cleared ${s.totalGates} · Focus ${s.totalFocusMin} min")
+    sb.appendLine("Shadows ${s.shadows.size}/${Catalog.shadows.size} · Army level ${game.shadowLevel()}")
+    sb.appendLine("Achievements $unlockedAch/${Catalog.achievements.size} · Workouts ${s.workouts.size}")
+    sb.append("Daily modifier: ${game.modifier().name}")
+    return sb.toString()
+}

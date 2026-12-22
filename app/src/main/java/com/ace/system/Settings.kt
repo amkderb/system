@@ -54,6 +54,7 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
     var nameText by remember { mutableStateOf(s.name) }
     var confirmReset by remember { mutableStateOf(false) }
     var confirmResetToday by remember { mutableStateOf(false) }
+    var confirmRespec by remember { mutableStateOf(false) }
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         game.setReminders(granted)
         if (granted) Reminders.schedule(ctx) else Reminders.cancel(ctx)
@@ -98,6 +99,13 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
                     game.pushNotice("[SYSTEM] Name saved", listOf("You are now ${nameText.trim()}."), "complete")
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                "Respec: return every stat point you spent back to the pool and put it somewhere else.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            SysButton("RESET STAT POINTS", color = C.Gold) { confirmRespec = true }
         }
         SysWindow {
             SysHeader("DAILY QUEST")
@@ -143,6 +151,14 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
             SwitchRow("HAPTICS", s.haptics) { game.setHaptics(it) }
             Spacer(Modifier.height(6.dp))
             SwitchRow("SOUND", s.sound) { game.setSound(it) }
+            if (s.sound) {
+                Spacer(Modifier.height(6.dp))
+                SwitchRow("SOUND · LEVEL UP", s.soundLevel) { game.setSoundLevel(it) }
+                Spacer(Modifier.height(6.dp))
+                SwitchRow("SOUND · GATE", s.soundGate) { game.setSoundGate(it) }
+                Spacer(Modifier.height(6.dp))
+                SwitchRow("SOUND · CHIMES", s.soundChime) { game.setSoundChime(it) }
+            }
             Spacer(Modifier.height(6.dp))
             SwitchRow("DAILY REMINDERS", s.reminders) { on ->
                 if (on) {
@@ -162,9 +178,33 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
                     Reminders.cancel(ctx)
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Text("REMINDER TIMES", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("QUEST NUDGE", color = C.Dim, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
             Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(16, 17, 18, 19, 20).forEach { h ->
+                    SysChip("%02d:00".format(h), s.reminderEvening == h) {
+                        game.setReminderTimes(h, s.reminderLate)
+                        if (game.st.reminders) Reminders.schedule(ctx)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("PENALTY WARNING", color = C.Dim, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
+            Spacer(Modifier.height(4.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(21, 22, 23).forEach { h ->
+                    SysChip("%02d:00".format(h), s.reminderLate == h) {
+                        game.setReminderTimes(s.reminderEvening, h)
+                        if (game.st.reminders) Reminders.schedule(ctx)
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
             Text(
-                "Reminders: 18:00 Daily Quest nudge and 23:00 penalty warning, only while today's quest is unfinished.",
+                "Reminders: ${"%02d".format(s.reminderEvening)}:00 Daily Quest nudge and ${"%02d".format(s.reminderLate)}:00 penalty warning, only while today's quest is unfinished.",
                 color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp
             )
         }
@@ -222,6 +262,22 @@ fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
                     confirmResetToday = false
                 }
                 SysButton("CANCEL", Modifier.weight(1f), color = C.Muted) { confirmResetToday = false }
+            }
+        }
+    }
+    if (confirmRespec) {
+        SysDialog("RESET STAT POINTS?", onDismiss = { confirmRespec = false }) {
+            Text(
+                "Every STR / AGI / VIT / INT / SENSE goes back to 10 and all spent points return to the pool. Spend them again on Status.",
+                color = C.Muted, fontSize = 11.sp, fontFamily = C.Mono, lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SysButton("RESET", Modifier.weight(1f), color = C.Gold) {
+                    game.respecStats()
+                    confirmRespec = false
+                }
+                SysButton("CANCEL", Modifier.weight(1f), color = C.Muted) { confirmRespec = false }
             }
         }
     }

@@ -52,6 +52,16 @@ fun OnboardingScreen(game: Game) {
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "DAILY QUESTS · FOCUS GATES · SHADOWS · RANKS",
+                    color = C.Muted,
+                    fontSize = 9.sp,
+                    fontFamily = C.Mono,
+                    letterSpacing = 1.2.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Spacer(Modifier.height(12.dp))
                 Text(
                     "WILL YOU ACCEPT?",

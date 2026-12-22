@@ -272,7 +272,7 @@ fun ShadowCompanion(level: Int, modifier: Modifier = Modifier) {
     }
 }
 
-fun DrawScope.drawGateScene(t: Float, hp: Float, tier: Int) {
+fun DrawScope.drawGateScene(t: Float, hp: Float, tier: Int, phase: Int = 1) {
     drawRect(Brush.verticalGradient(listOf(Color(0xFF03060C), Color(0xFF071427), Color(0xFF03060C))))
     val cx = size.width * 0.5f
     val floorY = size.height * 0.78f
@@ -310,7 +310,19 @@ fun DrawScope.drawGateScene(t: Float, hp: Float, tier: Int) {
     )
 
     val bx = size.width * 0.74f
-    val bs = 1f + tier * 0.08f
+    val bs = 1f + tier * 0.08f + (phase - 1) * 0.06f
+    val phaseCol = when (phase) {
+        1 -> C.Danger
+        2 -> C.Gold
+        else -> Color(0xFFFF4D6D)
+    }
+    if (phase >= 2) {
+        drawCircle(
+            Brush.radialGradient(listOf(phaseCol.copy(alpha = 0.22f), Color.Transparent), center = Offset(bx, floorY - 82.dp.toPx() * bs), radius = 120.dp.toPx() * bs),
+            radius = 120.dp.toPx() * bs,
+            center = Offset(bx, floorY - 82.dp.toPx() * bs)
+        )
+    }
     drawCircle(Color(0xFF0A0F1C), radius = 36.dp.toPx() * bs, center = Offset(bx, floorY - 82.dp.toPx() * bs))
     drawRoundRect(
         Color(0xFF0A0F1C),
@@ -320,10 +332,10 @@ fun DrawScope.drawGateScene(t: Float, hp: Float, tier: Int) {
     )
     drawCircle(C.Danger.copy(alpha = 0.9f), radius = 5.dp.toPx() * bs, center = Offset(bx - 13.dp.toPx() * bs, floorY - 90.dp.toPx() * bs))
     drawCircle(C.Danger.copy(alpha = 0.9f), radius = 5.dp.toPx() * bs, center = Offset(bx + 13.dp.toPx() * bs, floorY - 90.dp.toPx() * bs))
-    for (i in 0 until 8) {
-        val a = t * 6.28f + i * 0.8f
+    for (i in 0 until (8 + (phase - 1) * 4)) {
+        val a = t * 6.28f * (1f + (phase - 1) * 0.4f) + i * 0.8f
         val px = bx + kotlin.math.cos(a) * (60.dp.toPx() + 40.dp.toPx() * hp)
         val py = floorY - 82.dp.toPx() * bs + kotlin.math.sin(a) * 50.dp.toPx()
-        drawCircle(C.Gold.copy(alpha = 0.5f * hp), radius = 3.dp.toPx(), center = Offset(px, py))
+        drawCircle(if (phase >= 2) phaseCol.copy(alpha = 0.6f * hp) else C.Gold.copy(alpha = 0.5f * hp), radius = 3.dp.toPx(), center = Offset(px, py))
     }
 }

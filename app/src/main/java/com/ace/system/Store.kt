@@ -61,6 +61,12 @@ class GameState {
     var streakHistory: MutableList<String> = mutableListOf()
     var lastRoutine: MutableMap<String, String> = mutableMapOf()
     var sysLog: MutableList<String> = mutableListOf()
+    var reminderEvening: Int = 18
+    var reminderLate: Int = 23
+    var soundLevel: Boolean = true
+    var soundGate: Boolean = true
+    var soundChime: Boolean = true
+    var achievements: MutableList<String> = mutableListOf()
 }
 
 class Game(ctx: Context) {
@@ -78,6 +84,7 @@ class Game(ctx: Context) {
     }
 
     fun bump() {
+        checkAchievements()
         rev += 1
         save()
     }
@@ -250,6 +257,12 @@ class Game(ctx: Context) {
             }
         }
         s.sysLog = parseArray(j.optJSONArray("sysLog")).toMutableList()
+        s.reminderEvening = j.optInt("reminderEvening", 18).coerceIn(0, 23)
+        s.reminderLate = j.optInt("reminderLate", 23).coerceIn(0, 23)
+        s.soundLevel = j.optBoolean("soundLevel", true)
+        s.soundGate = j.optBoolean("soundGate", true)
+        s.soundChime = j.optBoolean("soundChime", true)
+        s.achievements = parseArray(j.optJSONArray("achievements")).toMutableList()
         return s
     }
 
@@ -370,6 +383,14 @@ class Game(ctx: Context) {
         val lg = JSONArray()
         s.sysLog.forEach { lg.put(it) }
         j.put("sysLog", lg)
+        j.put("reminderEvening", s.reminderEvening)
+        j.put("reminderLate", s.reminderLate)
+        j.put("soundLevel", s.soundLevel)
+        j.put("soundGate", s.soundGate)
+        j.put("soundChime", s.soundChime)
+        val ach = JSONArray()
+        s.achievements.forEach { ach.put(it) }
+        j.put("achievements", ach)
         return j
     }
 
@@ -395,6 +416,18 @@ class Game(ctx: Context) {
     fun xpMult(): Float = 1f + bonusXpPct() / 100f + (st.sense - 10) * 0.005f
 
     fun coinMult(): Float = 1f + bonusCoinPct() / 100f
+
+    fun modifier(): DailyMod = todayModifier()
+
+    fun modXpMult(): Float = if (modifier().id == "mod_xp") 1.2f else 1f
+
+    fun modCoinMult(): Float = if (modifier().id == "mod_coins") 1.25f else 1f
+
+    fun modGateXpMult(): Float = if (modifier().id == "mod_gate") 1.25f else 1f
+
+    fun modGateCoinMult(): Float = if (modifier().id == "mod_gate") 1.25f else 1f
+
+    fun modLootBonus(): Int = if (modifier().id == "mod_loot") 10 else 0
 
     fun maxHp(): Int = 100 + (st.vit - 10) * 5 + gearHp() + (st.level - 1) * 2 + shadowHp()
 
@@ -431,10 +464,78 @@ class Game(ctx: Context) {
         bump()
     }
 
+    fun setSoundLevel(on: Boolean) { st.soundLevel = on; bump() }
+
+    fun setSoundGate(on: Boolean) { st.soundGate = on; bump() }
+
+    fun setSoundChime(on: Boolean) { st.soundChime = on; bump() }
+
+    fun setReminderTimes(evening: Int, late: Int) {
+        st.reminderEvening = evening.coerceIn(0, 23)
+        st.reminderLate = late.coerceIn(0, 23)
+        bump()
+    }
+
+    fun respecStats() {
+        val spent = (st.str - 10).coerceAtLeast(0) + (st.agi - 10).coerceAtLeast(0) +
+            (st.vit - 10).coerceAtLeast(0) + (st.intel - 10).coerceAtLeast(0) + (st.sense - 10).coerceAtLeast(0)
+        if (spent <= 0) {
+            pushNotice("[SYSTEM] Nothing to reset", listOf("No stat points have been spent.", "Base stats are 10."), "quest")
+            bump()
+            return
+        }
+        st.statPoints += spent
+        st.str = 10
+        st.agi = 10
+        st.vit = 10
+        st.intel = 10
+        st.sense = 10
+        st.hp = st.hp.coerceAtMost(maxHp()).coerceAtLeast(1)
+        pushNotice("[SYSTEM] Stats reset", listOf("+$spent stat points returned.", "Spend them again on Status."), "complete")
+        bump()
+    }
+
+    // ---------- achievements ----------
+
+    fun achProgress(id: String): Pair<Int, Int> = when (id) {
+        "a_first_gate" -> st.totalGates to 1
+        "a_gate10" -> st.totalGates to 10
+        "a_gate25" -> st.totalGates to 25
+        "a_focus100" -> st.totalFocusMin to 100
+        "a_focus500" -> st.totalFocusMin to 500
+        "a_streak7" -> maxOf(st.streak, st.bestStreak) to 7
+        "a_streak30" -> maxOf(st.streak, st.bestStreak) to 30
+        "a_lv10" -> st.level to 10
+        "a_lv25" -> st.level to 25
+        "a_shadow3" -> st.shadows.size to 3
+        "a_shadow6" -> st.shadows.size to 6
+        "a_workout10" -> st.workouts.size to 10
+        "a_workout25" -> st.workouts.size to 25
+        "a_coin500" -> st.coins to 500
+        else -> 0 to 1
+    }
+
+    fun achUnlocked(id: String): Boolean {
+        val p = achProgress(id)
+        return p.first >= p.second
+    }
+
+    private fun checkAchievements() {
+        try {
+            for (a in Catalog.achievements) {
+                if (!st.achievements.contains(a.id) && achUnlocked(a.id)) {
+                    st.achievements.add(a.id)
+                    pushNotice("[ACHIEVEMENT] ${a.name}", listOf("${a.desc}", "Achievement unlocked."), "loot")
+                }
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     // ---------- xp, level, ranks ----------
 
     fun addXp(raw: Int): Int {
-        val gain = (raw * xpMult()).toInt().coerceAtLeast(1)
+        val gain = (raw * xpMult() * modXpMult()).toInt().coerceAtLeast(1)
         st.totalXp += gain
         st.xp += gain
         val oldRank = rankForLevel(st.level).id
@@ -455,7 +556,7 @@ class Game(ctx: Context) {
                 pushNotice("[RANK] ${r.label}", listOf("You climbed to ${r.label}.", "Rank up reward: +$bonus coins"), "complete")
             }
             arise = AriseEvent(st.level, r.id, r.label, st.name, if (rankUp) "RANK" else "LEVEL")
-            if (st.sound) SoundFx.play(appCtx, "level")
+            if (st.sound && st.soundLevel) SoundFx.play(appCtx, "level")
             checkTitles()
         }
         bump()
@@ -625,9 +726,9 @@ class Game(ctx: Context) {
             st.streakHistory.add(day)
             while (st.streakHistory.size > 60) st.streakHistory.removeAt(0)
         }
-        if (st.sound) SoundFx.play(appCtx, "complete")
-        val bonus = (50 * xpMult()).toInt()
-        val coins = (30 * coinMult()).toInt()
+        if (st.sound && st.soundChime) SoundFx.play(appCtx, "complete")
+        val bonus = (50 * xpMult() * modXpMult()).toInt()
+        val coins = (30 * coinMult() * modCoinMult()).toInt()
         st.coins += coins
         pushNotice(
             "[QUEST] Daily Quest Complete",
@@ -799,16 +900,16 @@ class Game(ctx: Context) {
 
     fun finishFocus(minutes: Int) {
         val info = gateRank(minutes)
-        val xpRaw = (minutes * 4 * info.mult * shadowGateXpMult()).toInt().coerceAtLeast(4)
+        val xpRaw = (minutes * 4 * info.mult * shadowGateXpMult() * modGateXpMult()).toInt().coerceAtLeast(4)
         val xpGained = (xpRaw * xpMult()).toInt().coerceAtLeast(1)
         val rawCoins = ((minutes * 0.8f + 1f) * (1f + info.tier * 0.2f))
-        val coins = (rawCoins * coinMult() * shadowCoinMult()).toInt().coerceAtLeast(2)
+        val coins = (rawCoins * coinMult() * shadowCoinMult() * modCoinMult() * modGateCoinMult()).toInt().coerceAtLeast(2)
         val now = System.currentTimeMillis()
         st.coins += coins
         st.totalGates += 1
         st.weekGates += 1
         st.totalFocusMin += minutes
-        if (st.sound) SoundFx.play(appCtx, "gate")
+        if (st.sound && st.soundGate) SoundFx.play(appCtx, "gate")
         st.focusHistory.add(FocusSession("f_$now", todayStr(), minutes, info.label, info.boss, xpGained, coins, now))
         pushNotice(
             "[GATE] ${info.label} Gate Cleared",
@@ -820,7 +921,7 @@ class Game(ctx: Context) {
             st.pendingArise = true
             pushNotice("[ARISE] A shadow stirs", listOf("The gate left a shadow behind.", "Tap ARISE to claim it."), "complete")
         }
-        val chance = 35 + info.tier * 8
+        val chance = 35 + info.tier * 8 + modLootBonus()
         if (Random.nextInt(100) < chance) rollLoot(info.tier * 3)
         checkTitles()
         bump()
@@ -912,8 +1013,12 @@ class Game(ctx: Context) {
         return true
     }
 
+    fun shadowLevel(): Int = (1 + st.totalGates / 4).coerceAtMost(10)
+
+    fun shadowEffective(sh: ShadowDef): Int = sh.value + (shadowLevel() - 1) * maxOf(1, sh.value / 5)
+
     private fun shadowPct(kind: String): Int =
-        st.shadows.mapNotNull { Catalog.shadowById(it) }.filter { it.kind == kind }.sumOf { it.value }
+        st.shadows.mapNotNull { Catalog.shadowById(it) }.filter { it.kind == kind }.sumOf { shadowEffective(it) }
 
     fun shadowCoinMult(): Float = 1f + shadowPct("coins") / 100f
 
@@ -924,12 +1029,12 @@ class Game(ctx: Context) {
     fun gateCoinPreview(minutes: Int): Int {
         val info = gateRank(minutes)
         val raw = ((minutes * 0.8f + 1f) * (1f + info.tier * 0.2f))
-        return (raw * coinMult() * shadowCoinMult()).toInt().coerceAtLeast(2)
+        return (raw * coinMult() * shadowCoinMult() * modCoinMult() * modGateCoinMult()).toInt().coerceAtLeast(2)
     }
 
     fun gateXpPreview(minutes: Int): Int {
         val info = gateRank(minutes)
-        return (minutes * 4 * info.mult * shadowGateXpMult() * xpMult()).toInt().coerceAtLeast(4)
+        return (minutes * 4 * info.mult * shadowGateXpMult() * modGateXpMult() * xpMult() * modXpMult()).toInt().coerceAtLeast(4)
     }
 
     fun failGate(minutes: Int) {

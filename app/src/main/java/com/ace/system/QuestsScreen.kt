@@ -75,6 +75,13 @@ fun QuestsScreen(game: Game) {
                     )
                 }
             }
+            val mod = game.modifier()
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "TODAY'S MODIFIER · ${mod.name}",
+                color = C.Gold, fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+            )
+            Text(mod.desc, color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
             Spacer(Modifier.height(10.dp))
             SysBar(doneCount.toFloat() / s.daily.size.toFloat().coerceAtLeast(1f), if (s.dailyCompleted) C.Green else C.Glow)
             Spacer(Modifier.height(6.dp))
@@ -88,7 +95,33 @@ fun QuestsScreen(game: Game) {
         }
         SysWindow {
             SysHeader("WEEKLY QUEST", "RESETS MONDAY")
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "WEEKLY RESETS IN " + fmtDaysHrs(millisToMonday(now)),
+                color = C.Cyan, fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            val wkDates = weekDates()
+            val wkLetters = listOf("M", "T", "W", "T", "F", "S", "S")
+            val wkHits = wkDates.count { s.streakHistory.contains(it) }
+            Text("THIS WEEK · $wkHits/7 DAYS CLEARED", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
+            Spacer(Modifier.height(4.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                wkDates.forEachIndexed { i, ds ->
+                    val hit = s.streakHistory.contains(ds)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            Modifier.width(22.dp).height(10.dp)
+                                .clip(RoundedCornerShape(5.dp))
+                                .background(if (hit) C.Green else C.Bg2)
+                                .border(1.dp, if (hit) C.Green else C.Border.copy(alpha = 0.3f), RoundedCornerShape(5.dp))
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(wkLetters[i], color = if (hit) C.Green else C.Dim, fontSize = 7.sp, fontFamily = C.Mono)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             Catalog.weeklies.forEach { w ->
                 val prog = game.weeklyProgress(w.id)
                 val claimed = s.weeklyClaimed.contains(w.id)

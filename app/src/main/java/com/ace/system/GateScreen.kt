@@ -6,6 +6,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -108,6 +112,13 @@ fun GateScreen(game: Game) {
                     "Enter a gate. Stay inside until the boss falls. Every second inside deals damage and earns XP. Leave early and nothing counts.",
                     color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 15.sp
                 )
+                val mod = game.modifier()
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "TODAY'S MODIFIER · ${mod.name}",
+                    color = C.Gold, fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+                )
+                Text(mod.desc, color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
                 Spacer(Modifier.height(10.dp))
                 Text("CHOOSE DURATION", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp)
                 Spacer(Modifier.height(6.dp))
@@ -151,7 +162,28 @@ fun GateScreen(game: Game) {
                     "GATES ${s.totalGates} · FOCUS ${s.totalFocusMin} MIN · BEST $bestRank",
                     color = C.Text, fontSize = 11.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
                 )
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                Text("GATE HISTORY · LAST 14 DAYS", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp)
+                Spacer(Modifier.height(6.dp))
+                val gateDays = s.focusHistory.map { it.date }.toSet()
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    for (off in -13..0) {
+                        val date = dayOffsetStr(off)
+                        val hit = gateDays.contains(date)
+                        val isToday = off == 0
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(
+                                Modifier.width(16.dp).height(16.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(if (hit) C.Danger.copy(alpha = 0.75f) else if (isToday) C.Glow.copy(alpha = 0.25f) else C.Bg2)
+                                    .border(1.dp, if (hit) C.Danger else if (isToday) C.Glow else C.Border.copy(alpha = 0.3f), RoundedCornerShape(3.dp))
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(dayLetter(off), color = if (isToday) C.Cyan else C.Dim, fontSize = 7.sp, fontFamily = C.Mono)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 if (s.focusHistory.isEmpty()) {
                     Text("No gates cleared yet. The first gate is the hardest.", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono)
                 } else {
@@ -176,9 +208,20 @@ fun GateRun(game: Game, minutes: Int, total: Int, remain: Int, slain: Int, onLea
     val info = gateRank(minutes)
     var confirmLeave by remember { mutableStateOf(false) }
     val t = gateAnim()
+    val frac = if (total > 0) remain.toFloat() / total.toFloat() else 0f
+    val phase = when {
+        frac > 0.66f -> 1
+        frac > 0.33f -> 2
+        else -> 3
+    }
+    val phaseColor = when (phase) {
+        2 -> C.Gold
+        3 -> C.Danger
+        else -> C.Cyan
+    }
     Box(Modifier.fillMaxSize()) {
         Canvas(Modifier.fillMaxSize()) {
-            drawGateScene(t, if (total > 0) remain.toFloat() / total.toFloat() else 0f, info.tier)
+            drawGateScene(t, frac, info.tier, phase)
         }
         Column(Modifier.fillMaxSize().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -196,7 +239,16 @@ fun GateRun(game: Game, minutes: Int, total: Int, remain: Int, slain: Int, onLea
                     Text("${if (total > 0) (remain.toFloat() / total * 100).toInt() else 0}%", color = C.Text, fontSize = 10.sp, fontFamily = C.Mono)
                 }
                 Spacer(Modifier.height(4.dp))
-                SysBar(if (total > 0) remain.toFloat() / total.toFloat() else 0f, C.Danger)
+                SysBar(frac, if (phase == 3) C.Danger else if (phase == 2) C.Gold else C.Danger)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "PHASE $phase" + when (phase) {
+                        1 -> " · OPENING"
+                        2 -> " · ENRAGED"
+                        else -> " · FINAL STAND"
+                    },
+                    color = phaseColor, fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp
+                )
                 Spacer(Modifier.height(4.dp))
                 Text("ENEMIES SLAIN: $slain · STAY INSIDE THE GATE", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.sp)
             }

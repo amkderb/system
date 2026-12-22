@@ -40,7 +40,8 @@ import kotlinx.coroutines.delay
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { SystemRoot() }
+        val startTab = if (intent?.getStringExtra("open_tab") == "gate") 3 else 0
+        setContent { SystemRoot(startTab) }
     }
 
     override fun onStop() {
@@ -50,7 +51,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun SystemRoot() {
+fun SystemRoot(startTab: Int = 0) {
     val ctx = LocalContext.current.applicationContext
     val game = remember { Game(ctx) }
     val rev = game.rev
@@ -59,7 +60,7 @@ fun SystemRoot() {
         if (!game.st.onboarded) {
             OnboardingScreen(game)
         } else {
-            MainShell(game)
+            MainShell(game, startTab)
         }
         SystemPopupHost(game)
         AriseOverlay(game)
@@ -67,10 +68,10 @@ fun SystemRoot() {
 }
 
 @Composable
-fun MainShell(game: Game) {
+fun MainShell(game: Game, startTab: Int = 0) {
     val rev = game.rev
     val ctx = LocalContext.current
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember { mutableStateOf(startTab) }
     var sub by remember { mutableStateOf("") }
     LaunchedEffect(Unit) {
         while (true) {
@@ -79,6 +80,7 @@ fun MainShell(game: Game) {
         }
     }
     LaunchedEffect(Unit) { DarkLock.ensure(ctx) }
+    LaunchedEffect(Unit) { Shortcuts.ensure(ctx) }
     LaunchedEffect(game.st.reminders) {
         if (game.st.reminders) Reminders.schedule(ctx) else Reminders.cancel(ctx)
     }

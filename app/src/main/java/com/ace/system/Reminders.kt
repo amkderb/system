@@ -28,6 +28,7 @@ object Reminders {
     private fun pending(ctx: Context, code: Int, hour: Int): PendingIntent {
         val i = Intent(ctx.applicationContext, ReminderReceiver::class.java)
         i.putExtra("hour", hour)
+        i.putExtra("late", code == REQ_LATE)
         var flags = PendingIntent.FLAG_UPDATE_CURRENT
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags = flags or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(ctx.applicationContext, code, i, flags)
@@ -43,11 +44,27 @@ object Reminders {
         return cal.timeInMillis
     }
 
+    fun storedHours(ctx: Context): Pair<Int, Int> {
+        var eve = 18
+        var late = 23
+        try {
+            val raw = ctx.getSharedPreferences("system_state", Context.MODE_PRIVATE).getString("state", null)
+            if (raw != null) {
+                val j = JSONObject(raw)
+                eve = j.optInt("reminderEvening", 18).coerceIn(0, 23)
+                late = j.optInt("reminderLate", 23).coerceIn(0, 23)
+            }
+        } catch (_: Throwable) {
+        }
+        return eve to late
+    }
+
     fun schedule(ctx: Context) {
         try {
             ensureChannel(ctx)
             val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            val pairs = listOf(REQ_EVENING to 18, REQ_LATE to 23)
+            val hours = storedHours(ctx)
+            val pairs = listOf(REQ_EVENING to hours.first, REQ_LATE to hours.second)
             for (pair in pairs) {
                 val pi = pending(ctx, pair.first, pair.second)
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextAt(pair.second), pi)
@@ -59,13 +76,14 @@ object Reminders {
     fun cancel(ctx: Context) {
         try {
             val am = ctx.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-            am.cancel(pending(ctx, REQ_EVENING, 18))
-            am.cancel(pending(ctx, REQ_LATE, 23))
+            val hours = storedHours(ctx)
+            am.cancel(pending(ctx, REQ_EVENING, hours.first))
+            am.cancel(pending(ctx, REQ_LATE, hours.second))
         } catch (_: Throwable) {
         }
     }
 
-    fun notifyDaily(ctx: Context, hour: Int) {
+    fun notifyDaily(ctx: Context, hour: Int, isLate: Boolean = false) {
         try {
             ensureChannel(ctx)
             val raw = ctx.getSharedPreferences("system_state", Context.MODE_PRIVATE).getString("state", null) ?: return
@@ -87,7 +105,7 @@ object Reminders {
             var flags = PendingIntent.FLAG_UPDATE_CURRENT
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags = flags or PendingIntent.FLAG_IMMUTABLE
             val pi = PendingIntent.getActivity(ctx.applicationContext, 7, i, flags)
-            val late = hour >= 23
+            val late = isLate
             val title = if (late) "Penalty in 1 hour" else "Daily Quest"
             val body = if (late) "$done/$total done. Clear the rest before midnight or the System takes 20 HP."
             else "$done/$total done. Clear every quest before midnight."
@@ -107,7 +125,8 @@ object Reminders {
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val hour = intent.getIntExtra("hour", 18)
-        Reminders.notifyDaily(context, hour)
+        val late = intent.getBooleanExtra("late", false)
+        Reminders.notifyDaily(context, hour, late)
         Reminders.schedule(context)
     }
 }

@@ -17,7 +17,14 @@ A Solo Leveling style life app for one phone, built offline.
 - Focus Gates collapse if you leave the app before the boss falls: no reward, no gate counted, logged in the System Log
 - Daily reminders (18:00 Quest nudge, 23:00 penalty warning) with a Settings toggle, workout rest timer, routine last-done dates, timer and rest chimes, reset today's quests
 - Persistent System Log in Settings (last 40 events, kept in backups) and a coin reward for every rank up
+- Daily modifier (COIN RUSH, XP SURGE, GATE FRENZY, LOOT LUCK) picked for the day and applied to rewards
+- Gate boss phases (OPENING, ENRAGED at 66% HP, FINAL STAND at 33%) with a stronger boss aura
+- Gate history calendar (last 14 days), weekly reset countdown and this week's cleared days
+- Shadow levels: the whole shadow army levels up every 4 gates cleared, up to Lv 10, boosting every shadow passive
+- Achievements list with progress (14 achievements, unlocks logged as notices)
+- Two extra preset routines (Quick 10, Shadow Circuit) and a Power daily preset
+- Reminder times you can change in Settings (quest nudge 16-20, penalty warning 21-23), sound toggles per event (level up, gate, chimes), stat points reset in Settings, share progress card on Status, Start Gate launcher shortcut
 - No ads, no accounts, no Play Services
 
-Version 1.3 / versionCode 4. Package com.ace.system. Kotlin + Jetpack Compose, minSdk 26, target 35.
+Version 1.4 / versionCode 5. Package com.ace.system. Kotlin + Jetpack Compose, minSdk 26, target 35.
 Built by GitHub Actions (.github/workflows/build.yml -> release tag latest, gauntlet.yml -> emulator check).

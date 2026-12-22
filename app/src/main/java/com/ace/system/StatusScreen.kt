@@ -171,7 +171,7 @@ fun StatusScreen(game: Game) {
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "SHADOW ARMY · ${s.shadows.size}/${Catalog.shadows.size} ARISEN",
+                "SHADOW ARMY · ${s.shadows.size}/${Catalog.shadows.size} ARISEN · ARMY LEVEL ${game.shadowLevel()}",
                 color = C.Cyan, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp
             )
             Spacer(Modifier.height(4.dp))
@@ -185,7 +185,7 @@ fun StatusScreen(game: Game) {
                         modifier = Modifier.weight(1f)
                     )
                     Text(
-                        sh.passive.uppercase() + if (owned) "" else " · LOCKED",
+                        sh.passive.uppercase() + if (owned) " · LV ${game.shadowLevel()}" else " · LOCKED",
                         color = if (owned) C.Purple else C.Dim,
                         fontSize = 9.sp, fontFamily = C.Mono
                     )
@@ -213,6 +213,31 @@ fun StatusScreen(game: Game) {
                 StatBlock("GATES CLEARED", "${s.totalGates}", C.Danger, Modifier.weight(1f))
                 StatBlock("FOCUS MIN", "${s.totalFocusMin}", C.Gold, Modifier.weight(1f))
                 StatBlock("ACTIVE DAYS", "${s.streakHistory.size}", C.Purple, Modifier.weight(1f))
+            }
+        }
+        SysWindow {
+            val unlockedAch = Catalog.achievements.count { game.achUnlocked(it.id) }
+            SysHeader("ACHIEVEMENTS", "$unlockedAch/${Catalog.achievements.size}")
+            Spacer(Modifier.height(8.dp))
+            Catalog.achievements.forEach { a ->
+                val prog = game.achProgress(a.id)
+                val done = prog.first >= prog.second
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            a.name.uppercase(),
+                            color = if (done) C.Gold else C.Text,
+                            fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp
+                        )
+                        Text(a.desc, color = if (done) C.Muted else C.Dim, fontSize = 9.sp, fontFamily = C.Mono)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (done) "DONE" else "${prog.first.coerceAtMost(prog.second)}/${prog.second}",
+                        color = if (done) C.Gold else C.Muted,
+                        fontSize = 9.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp
+                    )
+                }
             }
         }
         SysWindow {
@@ -261,6 +286,10 @@ fun StatusScreen(game: Game) {
         }
         SysButton("ASK PALLY ABOUT MY STATUS", color = C.Cyan) {
             shareText(ctx, buildStatsText(game))
+        }
+        Spacer(Modifier.height(8.dp))
+        SysButton("SHARE PROGRESS CARD", color = C.Gold) {
+            shareText(ctx, buildProgressCard(game))
         }
         Spacer(Modifier.height(4.dp))
     }

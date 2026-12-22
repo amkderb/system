@@ -60,7 +60,7 @@ fun TrainingScreen(game: Game) {
             if (restRemain <= 0) {
                 restOn = false
                 try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Throwable) {}
-                if (game.st.sound) SoundFx.play(ctx, "complete")
+                if (game.st.sound && game.st.soundChime) SoundFx.play(ctx, "complete")
             }
         }
     }
@@ -71,7 +71,7 @@ fun TrainingScreen(game: Game) {
             if (remain == 0) {
                 running = false
                 try { haptic.performHapticFeedback(HapticFeedbackType.LongPress) } catch (_: Throwable) {}
-                if (game.st.sound) SoundFx.play(ctx, "complete")
+                if (game.st.sound && game.st.soundChime) SoundFx.play(ctx, "complete")
                 game.pushNotice("[TIMER] Time's up", listOf("$timerTotal seconds complete.", "Get back to the set."), "quest")
             }
         }

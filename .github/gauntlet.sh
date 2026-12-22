@@ -34,6 +34,15 @@ check() {
   fi
 }
 
+check_any() {
+  local name="$1" needle="$2"; shift 2
+  if cat "$@" 2>/dev/null | grep -qF -- "$needle"; then
+    echo "$name: YES" >> "$OUT/checks.txt"
+  else
+    echo "$name: NO" >> "$OUT/checks.txt"
+  fi
+}
+
 launch() {
   adb shell am force-stop "$PKG" || true
   sleep 1
@@ -187,6 +196,7 @@ shot 01-onboarding 2
 dump_ui 01-onboarding
 check "onboarding qualifications" "QUALIFICATIONS" "$OUT/01-onboarding.xml"
 check "onboarding accept button" "ACCEPT THE SYSTEM" "$OUT/01-onboarding.xml"
+check "onboarding feature line" "DAILY QUESTS · FOCUS GATES" "$OUT/01-onboarding.xml"
 tap_text "ENTER YOUR NAME" exact || true
 sleep 1
 adb shell input text "Ace" || true
@@ -220,18 +230,23 @@ dump_ui 03-status-mid
 check "status hunter record" "HUNTER RECORD" "$OUT/03-status-mid.xml"
 check "status total xp" "TOTAL XP" "$OUT/03-status-mid.xml"
 check "status active days" "ACTIVE DAYS" "$OUT/03-status-mid.xml"
-check "status rank ladder" "RANK LADDER" "$OUT/03-status-mid.xml"
-check "status rank ladder monarch" "SHADOW MONARCH" "$OUT/03-status-mid.xml"
 check "status shadow army" "SHADOW ARMY" "$OUT/03-status-mid.xml"
 check "status shadow ash wraith" "ASH WRAITH" "$OUT/03-status-mid.xml"
 check "status shadow gate xp" "+5% GATE XP" "$OUT/03-status-mid.xml"
 ASK_OK=0
-for _i in 1 2 3 4 5; do
-  dump_ui 03-status-bottom
-  if grep -qF "ASK PALLY ABOUT MY STATUS" "$OUT/03-status-bottom.xml"; then ASK_OK=1; break; fi
+for _i in 1 2 3 4 5 6; do
+  dump_ui "03-status-s$_i"
+  if grep -qF "ASK PALLY ABOUT MY STATUS" "$OUT/03-status-s$_i.xml"; then ASK_OK=1; break; fi
   adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 36 / 100)) 300 || true
   sleep 2
 done
+STATUS_ALL="$OUT/03-status.xml $OUT/03-status-mid.xml $OUT/03-status-s1.xml $OUT/03-status-s2.xml $OUT/03-status-s3.xml $OUT/03-status-s4.xml $OUT/03-status-s5.xml $OUT/03-status-s6.xml"
+check_any "status rank ladder" "RANK LADDER" $STATUS_ALL
+check_any "status rank ladder monarch" "SHADOW MONARCH" $STATUS_ALL
+check_any "status achievements" "ACHIEVEMENTS" $STATUS_ALL
+check_any "status achievement first gate" "FIRST GATE" $STATUS_ALL
+check_any "status army level" "ARMY LEVEL" $STATUS_ALL
+check_any "status share progress" "SHARE PROGRESS CARD" $STATUS_ALL
 if [ "$ASK_OK" = "1" ]; then echo "status ask pally: YES" >> "$OUT/checks.txt"; else echo "status ask pally: NO" >> "$OUT/checks.txt"; fi
 
 # ---------- 3. quests ----------
@@ -249,19 +264,37 @@ check "quests pushups" "PUSH-UPS" "$OUT/04-quests.xml"
 check "quests cardio in place" "CARDIO · HIGH KNEES" "$OUT/04-quests.xml"
 check "quests resets in" "RESETS IN" "$OUT/04-quests.xml"
 check "quests penalty" "PENALTY" "$OUT/04-quests.xml"
+scroll_down
+sleep 1
+dump_ui 04-quests2
+scroll_top
+check_any "quests today modifier" "TODAY'S MODIFIER" "$OUT/04-quests.xml" "$OUT/04-quests2.xml"
+check_any "quests weekly reset countdown" "WEEKLY RESETS IN" "$OUT/04-quests.xml" "$OUT/04-quests2.xml"
+check_any "quests this week row" "THIS WEEK" "$OUT/04-quests.xml" "$OUT/04-quests2.xml"
 # one-tap preset switch to HARD and back to STANDARD
-tap_text "HARD" exact || true
+tap_scroll "HARD" 4 || true
 sleep 2
 dump_ui 04a-preset-hard
-check "preset hard plank" "PLANK" "$OUT/04a-preset-hard.xml"
-check "preset hard cardio" "CARDIO · BURPEES" "$OUT/04a-preset-hard.xml"
-tap_text "STANDARD" exact || true
+scroll_down
+sleep 1
+dump_ui 04a-preset-hard2
+check_any "preset hard plank" "PLANK" "$OUT/04a-preset-hard.xml" "$OUT/04a-preset-hard2.xml"
+check_any "preset hard cardio" "CARDIO · BURPEES" "$OUT/04a-preset-hard.xml" "$OUT/04a-preset-hard2.xml"
+scroll_top
+tap_scroll "STANDARD" 5 || true
 sleep 2
+scroll_down
+sleep 1
 dump_ui 04a2-preset-standard
-check "preset standard restored" "CARDIO · HIGH KNEES" "$OUT/04a2-preset-standard.xml"
-check "preset standard reps" "30 REPS" "$OUT/04a2-preset-standard.xml"
+scroll_down
+sleep 1
+dump_ui 04a2-preset-standard2
+check_any "preset standard restored" "CARDIO · HIGH KNEES" "$OUT/04a2-preset-standard.xml" "$OUT/04a2-preset-standard2.xml" "$OUT/04a2-preset-power.xml"
+check_any "preset standard reps" "30 REPS" "$OUT/04a2-preset-standard.xml" "$OUT/04a2-preset-standard2.xml"
+check_any "quests power preset" "POWER" "$OUT/04-quests.xml" "$OUT/04-quests2.xml" "$OUT/04a-preset-hard.xml" "$OUT/04a2-preset-standard.xml"
+scroll_top
 # optional editor still opens
-tap_text "edit Cardio" exact || true
+tap_scroll "edit Cardio" 6 || true
 sleep 1
 dump_ui 04b-edit-cardio
 check "cardio editor mode" "CARDIO MODE" "$OUT/04b-edit-cardio.xml"
@@ -269,9 +302,9 @@ check "cardio editor inplace option" "IN-PLACE" "$OUT/04b-edit-cardio.xml"
 tap_text "CANCEL" exact || adb shell input keyevent 4 || true
 sleep 1
 # complete sit-ups and squats; push-ups and cardio are cleared from Training logging
-tap_text "check Sit-ups" exact || true
+tap_scroll "check Sit-ups" 6 || true
 sleep 1
-tap_text "check Squats" exact || true
+tap_scroll "check Squats" 4 || true
 sleep 2
 shot 04c-quests-partial 1
 # custom quest
@@ -307,8 +340,17 @@ check "train preset routines" "PRESET ROUTINES" "$OUT/05-train.xml"
 check "train routine home standard" "HOME STANDARD" "$OUT/05-train.xml"
 check "train routine last done" "LAST:" "$OUT/05-train.xml"
 check "train routine log button" "log routine Home Standard" "$OUT/05-train.xml"
-check "train workout log" "WORKOUT LOG" "$OUT/05-train.xml"
-check "train log set" "LOG SET" "$OUT/05-train.xml"
+scroll_down
+sleep 1
+dump_ui 05-train2
+scroll_down
+sleep 1
+dump_ui 05-train3
+check_any "train quick 10 routine" "QUICK 10" "$OUT/05-train.xml" "$OUT/05-train2.xml" "$OUT/05-train3.xml"
+check_any "train shadow circuit routine" "SHADOW CIRCUIT" "$OUT/05-train.xml" "$OUT/05-train2.xml" "$OUT/05-train3.xml"
+check_any "train workout log" "WORKOUT LOG" "$OUT/05-train2.xml" "$OUT/05-train3.xml"
+check_any "train log set" "LOG SET" "$OUT/05-train2.xml" "$OUT/05-train3.xml"
+scroll_top
 # log push-ups 30 -> auto clears the push-ups daily quest and levels up (sit 20 + squat 20 + custom 35 + log 20 + quest 20 = 115)
 tap_scroll "TYPE" 6 || true
 sleep 1
@@ -380,8 +422,12 @@ sleep 2
 scroll_top
 shot 07-quests-done 1
 dump_ui 07-quests-done
-check "daily quest complete" "DAILY QUEST COMPLETE" "$OUT/07-quests-done.xml"
+check "daily quest complete" "4 / 4 COMPLETE" "$OUT/07-quests-done.xml"
 check "daily streak secured" "STREAK 1 SECURED" "$OUT/07-quests-done.xml"
+scroll_down
+dump_ui 07-quests-done2
+scroll_top
+check_any "daily complete banner" "DAILY QUEST COMPLETE" "$OUT/07-quests-done.xml" "$OUT/07-quests-done2.xml"
 
 # ---------- 6. focus gate (1 min) ----------
 tap_text "GATE" exact || true
@@ -391,6 +437,15 @@ dump_ui 08-gate
 check "gate focus" "FOCUS GATE" "$OUT/08-gate.xml"
 check "gate rank label" "GATE RANK" "$OUT/08-gate.xml"
 check "gate start" "START GATE" "$OUT/08-gate.xml"
+check "gate modifier" "TODAY'S MODIFIER" "$OUT/08-gate.xml"
+scroll_down
+sleep 1
+dump_ui 08-gate2
+scroll_down
+sleep 1
+dump_ui 08-gate3
+check_any "gate history calendar" "GATE HISTORY" "$OUT/08-gate.xml" "$OUT/08-gate2.xml" "$OUT/08-gate3.xml"
+scroll_top
 tap_text "1 MIN" exact || true
 sleep 1
 tap_text "START GATE" exact || true
@@ -400,6 +455,7 @@ dump_ui 09-gate-run
 check "gate running leave" "LEAVE GATE" "$OUT/09-gate-run.xml"
 check "gate running boss hp" "BOSS HP" "$OUT/09-gate-run.xml"
 check "gate running boss name" "GOBLIN SCOUT" "$OUT/09-gate-run.xml"
+check "gate running phase" "PHASE 1" "$OUT/09-gate-run.xml"
 GATE_OK=0
 for _i in $(seq 1 42); do
   sleep 2
@@ -408,14 +464,18 @@ for _i in $(seq 1 42); do
 done
 shot 09c-gate-cleared 1
 dump_ui 09c-gate-cleared
+scroll_down
+sleep 1
+dump_ui 09c-gate-cleared2
+scroll_top
 if [ "$GATE_OK" = "1" ]; then echo "gate cleared and counted: YES" >> "$OUT/checks.txt"; else echo "gate cleared and counted: NO" >> "$OUT/checks.txt"; fi
-check "gate history row" "E- GATE · 1 MIN" "$OUT/09c-gate-cleared.xml"
+check_any "gate history row" "E- GATE · 1 MIN" "$OUT/09c-gate-cleared.xml" "$OUT/09c-gate-cleared2.xml"
 dump_ui last
 if grep -qF "TAP TO CONTINUE" "$OUT/last.xml"; then tap_text "TAP TO CONTINUE" exact || true; sleep 2; fi
 # second gate: leaving the app collapses it with no reward
-tap_text "1 MIN" exact || true
+tap_scroll "1 MIN" 3 || true
 sleep 1
-tap_text "START GATE" exact || true
+tap_scroll "START GATE" 3 || true
 sleep 3
 shot 09d-gate-again 1
 dump_ui 09d-gate-again
@@ -426,7 +486,11 @@ adb shell am start -W -n "$PKG/.MainActivity" > "$OUT/09e-restart.txt" 2>&1 || t
 sleep 3
 shot 09e-gate-collapsed 1
 dump_ui 09e-gate-collapsed
-if grep -qF "GATES 1 ·" "$OUT/09e-gate-collapsed.xml"; then echo "gate collapse no reward: YES" >> "$OUT/checks.txt"; else echo "gate collapse no reward: NO" >> "$OUT/checks.txt"; fi
+scroll_down
+sleep 1
+dump_ui 09e-gate-collapsed2
+scroll_top
+if grep -qF "GATES 1 ·" "$OUT/09e-gate-collapsed.xml" || grep -qF "GATES 1 ·" "$OUT/09e-gate-collapsed2.xml"; then echo "gate collapse no reward: YES" >> "$OUT/checks.txt"; else echo "gate collapse no reward: NO" >> "$OUT/checks.txt"; fi
 if grep -qF "LEAVE GATE" "$OUT/09e-gate-collapsed.xml"; then echo "gate collapse stopped run: NO" >> "$OUT/checks.txt"; else echo "gate collapse stopped run: YES" >> "$OUT/checks.txt"; fi
 
 # ---------- 7. armory ----------
@@ -463,28 +527,42 @@ sleep 2
 shot 11-settings 1
 dump_ui 11-settings
 check "settings title" "SETTINGS" "$OUT/11-settings.xml"
-check "settings export" "EXPORT BACKUP" "$OUT/11-settings.xml"
-check "settings import" "IMPORT BACKUP" "$OUT/11-settings.xml"
-check "settings dark lock button" "OPEN DARK LOCK" "$OUT/11-settings.xml"
-check "settings ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/11-settings.xml"
-check "settings version" "SYSTEM v1.3" "$OUT/11-settings.xml"
-check "settings sound" "SOUND" "$OUT/11-settings.xml"
-check "settings reminders" "DAILY REMINDERS" "$OUT/11-settings.xml"
-check "settings reset today" "RESET TODAY'S QUESTS" "$OUT/11-settings.xml"
-check "settings about lore" "THE SYSTEM CHOSE YOU" "$OUT/11-settings.xml"
-tap_scroll "EXPORT BACKUP" 3 || true
+check "settings reset stat points" "RESET STAT POINTS" "$OUT/11-settings.xml"
+scroll_down
+sleep 1
+dump_ui 11-settings-a
+check_any "settings export" "EXPORT BACKUP" "$OUT/11-settings.xml" "$OUT/11-settings-a.xml"
+check_any "settings import" "IMPORT BACKUP" "$OUT/11-settings.xml" "$OUT/11-settings-a.xml"
+check_any "settings dark lock button" "OPEN DARK LOCK" "$OUT/11-settings.xml" "$OUT/11-settings-a.xml"
+check_any "settings reminders" "DAILY REMINDERS" "$OUT/11-settings.xml" "$OUT/11-settings-a.xml"
+check_any "settings reset today" "RESET TODAY'S QUESTS" "$OUT/11-settings.xml" "$OUT/11-settings-a.xml"
+scroll_top
+tap_scroll "EXPORT BACKUP" 5 || true
 sleep 2
 adb shell ls /sdcard/Download/System 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true
 if grep -qi "system-backup.json" "$OUT/export_ls.txt"; then echo "settings backup exported: YES" >> "$OUT/checks.txt"; else echo "settings backup exported: NO" >> "$OUT/checks.txt"; fi
+scroll_top
 scroll_down
 scroll_down
 shot 11b-settings-log 1
 dump_ui 11b-settings-log
-check "settings system log" "SYSTEM LOG" "$OUT/11b-settings-log.xml"
-check "settings log gate collapsed" "GATE COLLAPSED" "$OUT/11b-settings-log.xml"
-check "settings log daily complete" "DAILY QUEST COMPLETE" "$OUT/11b-settings-log.xml"
+check_any "settings system log" "SYSTEM LOG" "$OUT/11-settings-a.xml" "$OUT/11b-settings-log.xml"
+check_any "settings log gate collapsed" "GATE COLLAPSED" "$OUT/11b-settings-log.xml"
+check_any "settings log daily complete" "DAILY QUEST COMPLETE" "$OUT/11-settings-a.xml" "$OUT/11b-settings-log.xml"
+scroll_down
+scroll_down
+scroll_down
+sleep 1
+dump_ui 11c-settings-about
+SETTINGS_ALL="$OUT/11-settings.xml $OUT/11-settings-a.xml $OUT/11b-settings-log.xml $OUT/11c-settings-about.xml"
+check_any "settings sound" "SOUND" $SETTINGS_ALL
+check_any "settings sound level toggle" "SOUND · LEVEL UP" $SETTINGS_ALL
+check_any "settings reminder times" "REMINDER TIMES" $SETTINGS_ALL
+check_any "settings ask pally" "ASK PALLY ABOUT MY STATUS" $SETTINGS_ALL
+check_any "settings version" "SYSTEM v1.4" $SETTINGS_ALL
+check_any "settings about lore" "THE SYSTEM CHOSE YOU" $SETTINGS_ALL
 scroll_top
-tap_scroll "OPEN DARK LOCK" 3 || true
+tap_scroll "OPEN DARK LOCK" 5 || true
 sleep 3
 shot 12-lock 1
 dump_ui 12-lock
