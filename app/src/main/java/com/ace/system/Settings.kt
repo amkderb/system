@@ -1,0 +1,297 @@
+package com.ace.system
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+@Composable
+fun SettingsScreen(game: Game, onBack: () -> Unit, onOpenLock: () -> Unit) {
+    val rev = game.rev
+    val s = game.st
+    val ctx = LocalContext.current
+    var nameText by remember { mutableStateOf(s.name) }
+    var confirmReset by remember { mutableStateOf(false) }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = try {
+                ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: ""
+            } catch (_: Throwable) {
+                ""
+            }
+            val ok = game.importBackup(text)
+            game.pushNotice(
+                if (ok) "[SYSTEM] Backup restored" else "[SYSTEM] Import failed",
+                if (ok) listOf("Progress restored from file.") else listOf("That file is not a valid System backup."),
+                if (ok) "complete" else "penalty"
+            )
+            if (ok) nameText = game.st.name
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SysButton("BACK", color = C.Muted) { onBack() }
+            Spacer(Modifier.width(10.dp))
+            Text("SETTINGS", color = C.Text, fontSize = 16.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        }
+        SysWindow {
+            SysHeader("HUNTER")
+            Spacer(Modifier.height(8.dp))
+            Text("NAME", color = C.Muted, fontSize = 9.sp, fontFamily = C.Mono, letterSpacing = 1.2.sp)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SysField(nameText, { nameText = it.take(16) }, "ENTER YOUR NAME")
+                }
+                Spacer(Modifier.width(8.dp))
+                SysButton("SAVE NAME", enabled = nameText.trim().isNotEmpty()) {
+                    game.rename(nameText.trim())
+                    game.pushNotice("[SYSTEM] Name saved", listOf("You are now ${nameText.trim()}."), "complete")
+                }
+            }
+        }
+        SysWindow {
+            SysHeader("DARK LOCK")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Seal distracting apps when you pass your daily limit. Optional: nothing is tracked or blocked until you turn it on.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            SysButton("OPEN DARK LOCK", color = C.Cyan) { onOpenLock() }
+        }
+        SysWindow {
+            SysHeader("BACKUP")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Everything lives on this phone. Export a JSON backup to Downloads/System or restore one.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SysButton("EXPORT BACKUP", Modifier.weight(1f)) {
+                    val res = game.exportBackup()
+                    game.pushNotice("[SYSTEM] Backup exported", listOf(res), "complete")
+                }
+                SysButton("IMPORT BACKUP", Modifier.weight(1f), color = C.Cyan) {
+                    try { importer.launch(arrayOf("*/*")) } catch (_: Throwable) {}
+                }
+            }
+        }
+        SysWindow {
+            SysHeader("PREFERENCES")
+            Spacer(Modifier.height(6.dp))
+            SwitchRow("HAPTICS", s.haptics) { game.setHaptics(it) }
+        }
+        SysWindow {
+            SysHeader("ABOUT")
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "SYSTEM v${BuildConfig.VERSION_NAME}",
+                color = C.Cyan, fontSize = 13.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Offline. No ads. No accounts. No tracking.\nAll progress, loot and history stay on this phone.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            SysButton("ASK PALLY ABOUT MY STATUS", color = C.Cyan) { shareText(ctx, buildStatsText(game)) }
+        }
+        SysButton("RESET ALL PROGRESS", modifier = Modifier.fillMaxWidth(), color = C.Danger) { confirmReset = true }
+        Spacer(Modifier.height(8.dp))
+    }
+    if (confirmReset) {
+        SysDialog("RESET EVERYTHING?", onDismiss = { confirmReset = false }) {
+            Text(
+                "This erases your hunter, loot, workouts, focus history and settings on this phone. It cannot be undone.",
+                color = C.Muted, fontSize = 11.sp, fontFamily = C.Mono, lineHeight = 16.sp
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SysButton("RESET", Modifier.weight(1f), color = C.Danger) {
+                    DarkLock.stop(ctx)
+                    game.resetAll()
+                    confirmReset = false
+                    onBack()
+                }
+                SysButton("CANCEL", Modifier.weight(1f), color = C.Muted) { confirmReset = false }
+            }
+        }
+    }
+}
+
+@Composable
+fun LockScreen(game: Game, onBack: () -> Unit) {
+    val rev = game.rev
+    val ctx = LocalContext.current
+    val s = game.st
+    var usageOk by remember { mutableStateOf(DarkLock.hasUsageAccess(ctx)) }
+    var overlayOk by remember { mutableStateOf(DarkLock.hasOverlay(ctx)) }
+    var apps by remember { mutableStateOf(listOf<AppEntry>()) }
+    LaunchedEffect(Unit) {
+        apps = withContext(Dispatchers.IO) { DarkLock.loadApps(ctx) }
+        while (true) {
+            usageOk = DarkLock.hasUsageAccess(ctx)
+            overlayOk = DarkLock.hasOverlay(ctx)
+            delay(1000L)
+        }
+    }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SysButton("BACK", color = C.Muted) { onBack() }
+            Spacer(Modifier.width(10.dp))
+            Text("DARK LOCK", color = C.Text, fontSize = 16.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+        }
+        SysWindow(glow = C.Cyan) {
+            Text("DARK LOCK", color = C.Cyan, fontSize = 18.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "The System seals an app for the day when you run past its limit. Everything is optional and lives on this phone.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 15.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            PermRow("USAGE ACCESS", usageOk, "Lets the System see how long an app was open today.") {
+                try { ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) } catch (_: Throwable) {}
+            }
+            Spacer(Modifier.height(8.dp))
+            PermRow("DRAW OVER OTHER APPS", overlayOk, "Needed to show the Dark Lock screen over a sealed app.") {
+                try {
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + ctx.packageName)))
+                } catch (_: Throwable) {}
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("DARK LOCK ON", color = C.Text, fontSize = 12.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(
+                        if (s.darkLockEnabled) "The System is watching limits." else "Off. No app is limited.",
+                        color = if (s.darkLockEnabled) C.Cyan else C.Muted, fontSize = 9.sp, fontFamily = C.Mono
+                    )
+                }
+                androidx.compose.material3.Switch(
+                    checked = s.darkLockEnabled,
+                    onCheckedChange = { on ->
+                        if (on) {
+                            if (usageOk && overlayOk) {
+                                game.setDarkLock(true)
+                                DarkLock.start(ctx)
+                            } else {
+                                game.pushNotice("[DARK LOCK] Permissions needed", listOf("Grant USAGE ACCESS and DRAW OVER OTHER APPS first."), "penalty")
+                            }
+                        } else {
+                            game.setDarkLock(false)
+                            DarkLock.stop(ctx)
+                        }
+                    },
+                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                        checkedThumbColor = C.Cyan,
+                        checkedTrackColor = C.Blue.copy(alpha = 0.5f),
+                        uncheckedThumbColor = C.Muted,
+                        uncheckedTrackColor = C.Bg2
+                    )
+                )
+            }
+        }
+        SysWindow {
+            SysHeader("DAILY LIMITS", if (apps.isNotEmpty()) "${apps.size} APPS" else "")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Pick an app, then a daily limit. BLOCK seals it all day. Hit the limit and Dark Lock takes the screen until you return to your training.",
+                color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono, lineHeight = 14.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            if (apps.isEmpty()) {
+                Text("No apps found yet. Grant usage access and come back.", color = C.Muted, fontSize = 10.sp, fontFamily = C.Mono)
+            }
+            apps.sortedBy { it.label.lowercase() }.forEach { app ->
+                val cur = s.appLimits[app.pkg] ?: 0
+                Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Text(app.label.take(26).uppercase(), color = C.Text, fontSize = 11.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp)
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        LimitChip("OFF", cur == 0) { game.setAppLimit(app.pkg, 0) }
+                        LimitChip("15M", cur == 15) { game.setAppLimit(app.pkg, 15) }
+                        LimitChip("30M", cur == 30) { game.setAppLimit(app.pkg, 30) }
+                        LimitChip("1H", cur == 60) { game.setAppLimit(app.pkg, 60) }
+                        LimitChip("2H", cur == 120) { game.setAppLimit(app.pkg, 120) }
+                        LimitChip("BLOCK", cur == -1, C.Danger) { game.setAppLimit(app.pkg, -1) }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
+}
+
+@Composable
+fun PermRow(label: String, ok: Boolean, hint: String, onGrant: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, color = C.Text, fontSize = 11.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(if (ok) "GRANTED" else hint, color = if (ok) C.Green else C.Muted, fontSize = 9.sp, fontFamily = C.Mono, lineHeight = 13.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        if (ok) {
+            Text("READY", color = C.Green, fontSize = 10.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        } else {
+            SysButton("GRANT", color = C.Cyan, modifier = Modifier.semantics { contentDescription = "grant $label" }) { onGrant() }
+        }
+    }
+}
+
+@Composable
+fun LimitChip(text: String, selected: Boolean, color: Color = C.Glow, onClick: () -> Unit) {
+    Box(
+        Modifier.clip(RoundedCornerShape(4.dp))
+            .background(if (selected) color.copy(alpha = 0.25f) else Color(0x66050A14))
+            .border(1.dp, if (selected) color else C.Border.copy(alpha = 0.3f), RoundedCornerShape(4.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 6.dp, vertical = 5.dp)
+    ) {
+        Text(text, color = if (selected) color else C.Muted, fontSize = 8.sp, fontFamily = C.Mono, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+    }
+}

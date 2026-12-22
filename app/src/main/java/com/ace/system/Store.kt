@@ -1,0 +1,725 @@
+package com.ace.system
+
+import android.content.ContentValues
+import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import kotlin.random.Random
+
+class GameState {
+    var name: String = ""
+    var onboarded: Boolean = false
+    var level: Int = 1
+    var xp: Int = 0
+    var statPoints: Int = 0
+    var str: Int = 10
+    var agi: Int = 10
+    var vit: Int = 10
+    var intel: Int = 10
+    var sense: Int = 10
+    var hp: Int = 100
+    var coins: Int = 0
+    var streak: Int = 0
+    var bestStreak: Int = 0
+    var freezes: Int = 0
+    var potions: Int = 0
+    var titlesOwned: MutableList<String> = mutableListOf("t_awakened")
+    var titleEquipped: String = "t_awakened"
+    var gearOwned: MutableList<String> = mutableListOf()
+    var equipped: MutableMap<String, String> = mutableMapOf()
+    var daily: MutableList<DailyQuest> = defaultDaily()
+    var dailyDoneDate: String = ""
+    var dailyCompleted: Boolean = false
+    var custom: MutableList<CustomQuest> = mutableListOf()
+    var workouts: MutableList<WorkoutEntry> = mutableListOf()
+    var focusHistory: MutableList<FocusSession> = mutableListOf()
+    var totalGates: Int = 0
+    var totalFocusMin: Int = 0
+    var totalQuestsDone: Int = 0
+    var totalXp: Int = 0
+    var darkLockEnabled: Boolean = false
+    var appLimits: MutableMap<String, Int> = mutableMapOf()
+    var haptics: Boolean = true
+}
+
+class Game(ctx: Context) {
+    private val appCtx: Context = ctx.applicationContext
+    private val prefs = appCtx.getSharedPreferences("system_state", Context.MODE_PRIVATE)
+    var st: GameState = GameState()
+    var rev by mutableStateOf(0)
+    val notices = mutableStateListOf<SysNotice>()
+    var arise by mutableStateOf<AriseEvent?>(null)
+    private var seq = 1L
+
+    init {
+        st = loadState()
+        if (st.onboarded && st.dailyDoneDate.isNotEmpty()) processDaily()
+    }
+
+    fun bump() {
+        rev += 1
+        save()
+    }
+
+    fun pushNotice(title: String, lines: List<String>, kind: String) {
+        notices.add(SysNotice(seq++, title, lines, kind))
+        if (notices.size > 6) {
+            try { notices.removeAt(0) } catch (_: Throwable) {}
+        }
+    }
+
+    // ---------- persistence ----------
+
+    private fun parseArray(a: JSONArray?): List<String> {
+        val out = ArrayList<String>()
+        if (a != null) for (i in 0 until a.length()) out.add(a.optString(i))
+        return out
+    }
+
+    private fun parseState(j: JSONObject): GameState {
+        val s = GameState()
+        s.name = j.optString("name", "")
+        s.onboarded = j.optBoolean("onboarded", false)
+        s.level = j.optInt("level", 1).coerceAtLeast(1)
+        s.xp = j.optInt("xp", 0).coerceAtLeast(0)
+        s.statPoints = j.optInt("statPoints", 0).coerceAtLeast(0)
+        s.str = j.optInt("str", 10).coerceAtLeast(1)
+        s.agi = j.optInt("agi", 10).coerceAtLeast(1)
+        s.vit = j.optInt("vit", 10).coerceAtLeast(1)
+        s.intel = j.optInt("intel", 10).coerceAtLeast(1)
+        s.sense = j.optInt("sense", 10).coerceAtLeast(1)
+        s.hp = j.optInt("hp", 100)
+        s.coins = j.optInt("coins", 0).coerceAtLeast(0)
+        s.streak = j.optInt("streak", 0)
+        s.bestStreak = j.optInt("bestStreak", 0)
+        s.freezes = j.optInt("freezes", 0)
+        s.potions = j.optInt("potions", 0)
+        val titles = parseArray(j.optJSONArray("titlesOwned")).toMutableList()
+        if (!titles.contains("t_awakened")) titles.add("t_awakened")
+        s.titlesOwned = titles
+        s.titleEquipped = j.optString("titleEquipped", "t_awakened")
+        s.gearOwned = parseArray(j.optJSONArray("gearOwned")).toMutableList()
+        val eq = j.optJSONObject("equipped")
+        if (eq != null) {
+            val keys = eq.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                s.equipped[k] = eq.optString(k)
+            }
+        }
+        val d = j.optJSONArray("daily")
+        if (d != null && d.length() > 0) {
+            val list = ArrayList<DailyQuest>()
+            for (i in 0 until d.length()) {
+                val o = d.optJSONObject(i) ?: continue
+                list.add(
+                    DailyQuest(
+                        o.optString("id", "d_" + i),
+                        o.optString("title", "Quest"),
+                        o.optDouble("target", 30.0),
+                        o.optString("unit", "REPS"),
+                        o.optBoolean("done", false),
+                        o.optInt("xp", 20)
+                    )
+                )
+            }
+            if (list.isNotEmpty()) s.daily = list
+        }
+        s.dailyDoneDate = j.optString("dailyDoneDate", "")
+        s.dailyCompleted = j.optBoolean("dailyCompleted", false)
+        val c = j.optJSONArray("custom")
+        if (c != null) {
+            for (i in 0 until c.length()) {
+                val o = c.optJSONObject(i) ?: continue
+                s.custom.add(
+                    CustomQuest(
+                        o.optString("id", "c_" + i),
+                        o.optString("title", "Quest"),
+                        o.optString("difficulty", "NORMAL"),
+                        o.optInt("xp", 20),
+                        o.optBoolean("done", false)
+                    )
+                )
+            }
+        }
+        val w = j.optJSONArray("workouts")
+        if (w != null) {
+            for (i in 0 until w.length()) {
+                val o = w.optJSONObject(i) ?: continue
+                val sets = ArrayList<WorkoutSet>()
+                val sa = o.optJSONArray("sets")
+                if (sa != null) {
+                    for (k in 0 until sa.length()) {
+                        val so = sa.optJSONObject(k) ?: continue
+                        sets.add(WorkoutSet(so.optInt("count", 0), so.optDouble("weight", 0.0).toFloat()))
+                    }
+                }
+                s.workouts.add(
+                    WorkoutEntry(
+                        o.optString("id", "w_" + i),
+                        o.optString("exercise", "Push-ups"),
+                        o.optString("date", ""),
+                        sets,
+                        o.optInt("xp", 0),
+                        o.optLong("ts", 0L)
+                    )
+                )
+            }
+        }
+        val f = j.optJSONArray("focusHistory")
+        if (f != null) {
+            for (i in 0 until f.length()) {
+                val o = f.optJSONObject(i) ?: continue
+                s.focusHistory.add(
+                    FocusSession(
+                        o.optString("id", "f_" + i),
+                        o.optString("date", ""),
+                        o.optInt("minutes", 0),
+                        o.optString("rank", "E"),
+                        o.optString("boss", "Goblin Scout"),
+                        o.optInt("xp", 0),
+                        o.optInt("coins", 0),
+                        o.optLong("ts", 0L)
+                    )
+                )
+            }
+        }
+        s.totalGates = j.optInt("totalGates", 0)
+        s.totalFocusMin = j.optInt("totalFocusMin", 0)
+        s.totalQuestsDone = j.optInt("totalQuestsDone", 0)
+        s.totalXp = j.optInt("totalXp", 0)
+        s.darkLockEnabled = j.optBoolean("darkLockEnabled", false)
+        val al = j.optJSONObject("appLimits")
+        if (al != null) {
+            val keys = al.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                s.appLimits[k] = al.optInt(k, 0)
+            }
+        }
+        s.haptics = j.optBoolean("haptics", true)
+        return s
+    }
+
+    private fun loadState(): GameState {
+        val raw = prefs.getString("state", null) ?: return GameState()
+        return try {
+            parseState(JSONObject(raw))
+        } catch (_: Throwable) {
+            GameState()
+        }
+    }
+
+    private fun stateJson(s: GameState): JSONObject {
+        val j = JSONObject()
+        j.put("name", s.name)
+        j.put("onboarded", s.onboarded)
+        j.put("level", s.level)
+        j.put("xp", s.xp)
+        j.put("statPoints", s.statPoints)
+        j.put("str", s.str)
+        j.put("agi", s.agi)
+        j.put("vit", s.vit)
+        j.put("intel", s.intel)
+        j.put("sense", s.sense)
+        j.put("hp", s.hp)
+        j.put("coins", s.coins)
+        j.put("streak", s.streak)
+        j.put("bestStreak", s.bestStreak)
+        j.put("freezes", s.freezes)
+        j.put("potions", s.potions)
+        val titles = JSONArray()
+        s.titlesOwned.forEach { titles.put(it) }
+        j.put("titlesOwned", titles)
+        j.put("titleEquipped", s.titleEquipped)
+        val gearOwned = JSONArray()
+        s.gearOwned.forEach { gearOwned.put(it) }
+        j.put("gearOwned", gearOwned)
+        val eq = JSONObject()
+        s.equipped.forEach { (k, v) -> eq.put(k, v) }
+        j.put("equipped", eq)
+        val daily = JSONArray()
+        s.daily.forEach { q ->
+            daily.put(
+                JSONObject()
+                    .put("id", q.id).put("title", q.title).put("target", q.target)
+                    .put("unit", q.unit).put("done", q.done).put("xp", q.xp)
+            )
+        }
+        j.put("daily", daily)
+        j.put("dailyDoneDate", s.dailyDoneDate)
+        j.put("dailyCompleted", s.dailyCompleted)
+        val custom = JSONArray()
+        s.custom.forEach { q ->
+            custom.put(
+                JSONObject()
+                    .put("id", q.id).put("title", q.title).put("difficulty", q.difficulty)
+                    .put("xp", q.xp).put("done", q.done)
+            )
+        }
+        j.put("custom", custom)
+        val workouts = JSONArray()
+        s.workouts.forEach { w ->
+            val sets = JSONArray()
+            w.sets.forEach { st ->
+                sets.put(JSONObject().put("count", st.count).put("weight", st.weight.toDouble()))
+            }
+            workouts.put(
+                JSONObject()
+                    .put("id", w.id).put("exercise", w.exercise).put("date", w.date)
+                    .put("sets", sets).put("xp", w.xp).put("ts", w.ts)
+            )
+        }
+        j.put("workouts", workouts)
+        val focus = JSONArray()
+        s.focusHistory.forEach { f ->
+            focus.put(
+                JSONObject()
+                    .put("id", f.id).put("date", f.date).put("minutes", f.minutes).put("rank", f.rank)
+                    .put("boss", f.boss).put("xp", f.xp).put("coins", f.coins).put("ts", f.ts)
+            )
+        }
+        j.put("focusHistory", focus)
+        j.put("totalGates", s.totalGates)
+        j.put("totalFocusMin", s.totalFocusMin)
+        j.put("totalQuestsDone", s.totalQuestsDone)
+        j.put("totalXp", s.totalXp)
+        j.put("darkLockEnabled", s.darkLockEnabled)
+        val al = JSONObject()
+        s.appLimits.forEach { (k, v) -> al.put(k, v) }
+        j.put("appLimits", al)
+        j.put("haptics", s.haptics)
+        return j
+    }
+
+    fun save() {
+        try {
+            prefs.edit().putString("state", stateJson(st).toString()).commit()
+        } catch (_: Throwable) {
+        }
+    }
+
+    // ---------- derived stats ----------
+
+    private fun equippedGear(): List<GearDef> = st.equipped.values.mapNotNull { Catalog.gearById(it) }
+
+    fun gearHp(): Int = equippedGear().sumOf { it.hp }
+
+    fun gearStr(): Int = equippedGear().sumOf { it.str }
+
+    fun bonusXpPct(): Int = equippedGear().sumOf { it.xpPct }
+
+    fun bonusCoinPct(): Int = equippedGear().sumOf { it.coinPct }
+
+    fun xpMult(): Float = 1f + bonusXpPct() / 100f + (st.sense - 10) * 0.005f
+
+    fun coinMult(): Float = 1f + bonusCoinPct() / 100f
+
+    fun maxHp(): Int = 100 + (st.vit - 10) * 5 + gearHp() + (st.level - 1) * 2
+
+    // ---------- onboarding and profile ----------
+
+    fun completeOnboarding(rawName: String) {
+        st.name = rawName.trim().ifEmpty { "Hunter" }
+        st.onboarded = true
+        st.dailyDoneDate = todayStr()
+        st.hp = maxHp()
+        pushNotice("[SYSTEM] Welcome, ${st.name}", listOf("You have become a Player.", "Clear the Daily Quest before midnight."), "system")
+        arise = AriseEvent(1, rankForLevel(1).id, rankForLevel(1).label, st.name, "AWAKEN")
+        bump()
+    }
+
+    fun rename(newName: String) {
+        if (newName.isBlank()) return
+        st.name = newName.trim()
+        bump()
+    }
+
+    fun setHaptics(on: Boolean) {
+        st.haptics = on
+        bump()
+    }
+
+    // ---------- xp, level, ranks ----------
+
+    fun addXp(raw: Int): Int {
+        val gain = (raw * xpMult()).toInt().coerceAtLeast(1)
+        st.totalXp += gain
+        st.xp += gain
+        val oldRank = rankForLevel(st.level).id
+        var leveled = false
+        while (st.xp >= xpForLevel(st.level)) {
+            st.xp -= xpForLevel(st.level)
+            st.level += 1
+            st.statPoints += 3
+            leveled = true
+        }
+        if (leveled) {
+            st.hp = maxHp()
+            val r = rankForLevel(st.level)
+            val rankUp = r.id != oldRank
+            arise = AriseEvent(st.level, r.id, r.label, st.name, if (rankUp) "RANK" else "LEVEL")
+            checkTitles()
+        }
+        bump()
+        return gain
+    }
+
+    fun spendStat(key: String): Boolean {
+        if (st.statPoints <= 0) return false
+        when (key) {
+            "STR" -> st.str += 1
+            "AGI" -> st.agi += 1
+            "VIT" -> { st.vit += 1; st.hp += 5 }
+            "INT" -> st.intel += 1
+            "SENSE" -> st.sense += 1
+            else -> return false
+        }
+        st.statPoints -= 1
+        bump()
+        return true
+    }
+
+    fun titleUnlocked(id: String): Boolean = when (id) {
+        "t_awakened" -> true
+        "t_e" -> st.level >= 5
+        "t_d" -> st.level >= 10
+        "t_c" -> st.level >= 20
+        "t_b" -> st.level >= 35
+        "t_a" -> st.level >= 50
+        "t_s" -> st.level >= 70
+        "t_monarch" -> st.level >= 100
+        "t_iron" -> st.streak >= 7 || st.bestStreak >= 7
+        "t_unbroken" -> st.streak >= 30 || st.bestStreak >= 30
+        "t_gate" -> st.totalGates >= 10
+        "t_slayer" -> st.totalGates >= 25
+        else -> false
+    }
+
+    fun checkTitles() {
+        for (t in Catalog.titles) {
+            if (!st.titlesOwned.contains(t.id) && titleUnlocked(t.id)) {
+                st.titlesOwned.add(t.id)
+                pushNotice("[TITLE] ${t.name}", listOf("Title unlocked.", "Equip it from Status or Armory."), "loot")
+            }
+        }
+    }
+
+    fun equipTitle(id: String) {
+        if (st.titlesOwned.contains(id)) {
+            st.titleEquipped = id
+            bump()
+        }
+    }
+
+    // ---------- daily quests ----------
+
+    fun processDaily() {
+        val today = todayStr()
+        if (st.dailyDoneDate == today) return
+        val had = st.dailyDoneDate.isNotEmpty()
+        if (had && !st.dailyCompleted) applyPenalty()
+        st.daily.forEach { it.done = false }
+        st.custom.forEach { it.done = false }
+        st.dailyCompleted = false
+        st.dailyDoneDate = today
+        if (had) {
+            pushNotice("[QUEST] Daily Quest", listOf("A new Daily Quest has arrived.", "Clear every quest before midnight."), "quest")
+        }
+        bump()
+    }
+
+    private fun applyPenalty() {
+        val lines = ArrayList<String>()
+        lines.add("You failed the Daily Quest.")
+        st.hp = (st.hp - 20).coerceAtLeast(0)
+        lines.add("HP -20.")
+        if (st.freezes > 0) {
+            st.freezes -= 1
+            lines.add("Streak Freeze used. Streak kept (${st.streak}).")
+        } else if (st.streak > 0) {
+            st.streak = 0
+            lines.add("Streak reset to 0.")
+        }
+        if (st.hp <= 0) {
+            val pick = listOf("STR", "AGI", "VIT", "INT", "SENSE").random()
+            when (pick) {
+                "STR" -> st.str = (st.str - 1).coerceAtLeast(1)
+                "AGI" -> st.agi = (st.agi - 1).coerceAtLeast(1)
+                "VIT" -> st.vit = (st.vit - 1).coerceAtLeast(1)
+                "INT" -> st.intel = (st.intel - 1).coerceAtLeast(1)
+                "SENSE" -> st.sense = (st.sense - 1).coerceAtLeast(1)
+            }
+            st.hp = (maxHp() / 2).coerceAtLeast(1)
+            lines.add("Penalty: $pick -1.")
+        }
+        pushNotice("[PENALTY] Daily Quest Failed", lines, "penalty")
+    }
+
+    fun toggleDaily(id: String) {
+        val q = st.daily.firstOrNull { it.id == id } ?: return
+        if (q.done) return
+        q.done = true
+        st.totalQuestsDone += 1
+        val gained = (q.xp * xpMult()).toInt().coerceAtLeast(1)
+        pushNotice("[QUEST] ${q.title}", listOf("Completed.", "+$gained XP"), "quest")
+        addXp(q.xp)
+        if (!st.dailyCompleted && st.daily.all { it.done }) completeDaily()
+        bump()
+    }
+
+    fun setDailyTarget(id: String, value: Double) {
+        val q = st.daily.firstOrNull { it.id == id } ?: return
+        if (value > 0.0) q.target = value
+        bump()
+    }
+
+    private fun completeDaily() {
+        st.dailyCompleted = true
+        st.streak += 1
+        if (st.streak > st.bestStreak) st.bestStreak = st.streak
+        val bonus = (50 * xpMult()).toInt()
+        val coins = (30 * coinMult()).toInt()
+        st.coins += coins
+        pushNotice(
+            "[QUEST] Daily Quest Complete",
+            listOf("All daily quests cleared.", "Streak ${st.streak} · best ${st.bestStreak}", "+$bonus XP · +$coins coins"),
+            "complete"
+        )
+        addXp(50)
+        rollLoot(0)
+        checkTitles()
+        bump()
+    }
+
+    fun addCustomQuest(title: String, difficulty: String) {
+        val t = title.trim()
+        if (t.isEmpty()) return
+        st.custom.add(CustomQuest("c_" + System.currentTimeMillis(), t, difficulty, Catalog.difficultyXp(difficulty), false))
+        bump()
+    }
+
+    fun toggleCustom(id: String) {
+        val q = st.custom.firstOrNull { it.id == id } ?: return
+        if (q.done) return
+        q.done = true
+        st.totalQuestsDone += 1
+        val gained = (q.xp * xpMult()).toInt().coerceAtLeast(1)
+        pushNotice("[QUEST] ${q.title}", listOf("Custom quest cleared.", "+$gained XP"), "quest")
+        addXp(q.xp)
+        bump()
+    }
+
+    fun deleteCustom(id: String) {
+        st.custom.removeAll { it.id == id }
+        bump()
+    }
+
+    // ---------- loot, gear, shop, consumables ----------
+
+    fun rollLoot(bonus: Int = 0) {
+        val roll = Random.nextInt(100)
+        val leg = 3 + bonus
+        val epi = 12 + bonus
+        val rar = 25 + bonus
+        val rarity = when {
+            roll < leg -> "LEGENDARY"
+            roll < leg + epi -> "EPIC"
+            roll < leg + epi + rar -> "RARE"
+            else -> "COMMON"
+        }
+        val pool = Catalog.gear.filter { it.rarity == rarity }
+        if (pool.isEmpty()) return
+        val g = pool[Random.nextInt(pool.size)]
+        if (st.gearOwned.contains(g.id)) {
+            val c = when (rarity) {
+                "LEGENDARY" -> 150
+                "EPIC" -> 60
+                "RARE" -> 25
+                else -> 10
+            }
+            st.coins += c
+            pushNotice("[LOOT] ${g.name}", listOf("Duplicate $rarity gear converted.", "+$c coins"), "loot")
+        } else {
+            st.gearOwned.add(g.id)
+            pushNotice("[LOOT] ${g.name}", listOf("$rarity · ${g.slot}", g.desc, gearBonus(g), "Added to Armory."), "loot")
+        }
+        bump()
+    }
+
+    fun buyGear(id: String) {
+        val g = Catalog.gearById(id) ?: return
+        if (st.gearOwned.contains(g.id)) return
+        if (st.coins < g.price) {
+            pushNotice("[SHOP] Not enough coins", listOf("${g.name} costs ${g.price} coins.", "You have ${st.coins}."), "penalty")
+            return
+        }
+        st.coins -= g.price
+        st.gearOwned.add(g.id)
+        pushNotice("[SHOP] Acquired ${g.name}", listOf("${g.rarity} · ${g.slot}", g.desc, gearBonus(g)), "loot")
+        bump()
+    }
+
+    fun equip(id: String) {
+        val g = Catalog.gearById(id) ?: return
+        if (!st.gearOwned.contains(g.id)) return
+        st.equipped[g.slot] = g.id
+        bump()
+    }
+
+    fun unequip(slot: String) {
+        st.equipped.remove(slot)
+        bump()
+    }
+
+    fun buyPotion() {
+        if (st.coins < 40) {
+            pushNotice("[SHOP] Not enough coins", listOf("HP Potion costs 40 coins.", "You have ${st.coins}."), "penalty")
+            return
+        }
+        st.coins -= 40
+        st.potions += 1
+        pushNotice("[SHOP] HP Potion", listOf("One potion added.", "Use it to heal 30 HP."), "loot")
+        bump()
+    }
+
+    fun buyFreeze() {
+        if (st.coins < 100) {
+            pushNotice("[SHOP] Not enough coins", listOf("Streak Freeze costs 100 coins.", "You have ${st.coins}."), "penalty")
+            return
+        }
+        st.coins -= 100
+        st.freezes += 1
+        pushNotice("[SHOP] Streak Freeze", listOf("One freeze added.", "It shields your streak when you miss a day."), "loot")
+        bump()
+    }
+
+    fun usePotion() {
+        if (st.potions <= 0 || st.hp >= maxHp()) return
+        st.potions -= 1
+        st.hp = (st.hp + 30).coerceAtMost(maxHp())
+        pushNotice("[ITEM] HP Potion used", listOf("HP restored.", "HP ${st.hp} / ${maxHp()}"), "quest")
+        bump()
+    }
+
+    // ---------- workout ----------
+
+    fun logWorkout(exercise: String, sets: List<WorkoutSet>) {
+        if (sets.isEmpty()) return
+        val xp = 15 + sets.size * 5
+        val now = System.currentTimeMillis()
+        st.workouts.add(WorkoutEntry("w_$now", exercise, todayStr(), sets.toList(), xp, now))
+        pushNotice("[TRAINING] $exercise", listOf("${sets.size} set(s) logged.", "+${(xp * xpMult()).toInt()} XP"), "quest")
+        addXp(xp)
+        val total = sets.sumOf { it.count }
+        val dailyId = when (exercise) {
+            "Push-ups" -> "d_push"
+            "Sit-ups" -> "d_sit"
+            "Squats" -> "d_squat"
+            else -> null
+        }
+        if (dailyId != null) {
+            val q = st.daily.firstOrNull { it.id == dailyId }
+            if (q != null && !q.done && total >= q.target.toInt()) toggleDaily(dailyId)
+        }
+        bump()
+    }
+
+    fun prCount(exercise: String): Int =
+        st.workouts.filter { it.exercise == exercise }.flatMap { it.sets }.maxOfOrNull { it.count } ?: 0
+
+    fun prWeight(exercise: String): Float =
+        st.workouts.filter { it.exercise == exercise }.flatMap { it.sets }.maxOfOrNull { it.weight } ?: 0f
+
+    // ---------- focus gate ----------
+
+    fun finishFocus(minutes: Int) {
+        val info = gateRank(minutes)
+        val xpRaw = (minutes * 4 * info.mult).toInt().coerceAtLeast(4)
+        val xpGained = (xpRaw * xpMult()).toInt().coerceAtLeast(1)
+        val rawCoins = ((minutes * 0.8f + 1f) * (1f + info.tier * 0.2f))
+        val coins = (rawCoins * coinMult()).toInt().coerceAtLeast(2)
+        val now = System.currentTimeMillis()
+        st.coins += coins
+        st.totalGates += 1
+        st.totalFocusMin += minutes
+        st.focusHistory.add(FocusSession("f_$now", todayStr(), minutes, info.label, info.boss, xpGained, coins, now))
+        pushNotice(
+            "[GATE] ${info.label} Gate Cleared",
+            listOf("Boss: ${info.boss} defeated.", "+$xpGained XP · +$coins coins", "$minutes min inside the gate."),
+            "complete"
+        )
+        addXp(xpRaw)
+        val chance = 35 + info.tier * 8
+        if (Random.nextInt(100) < chance) rollLoot(info.tier * 3)
+        checkTitles()
+        bump()
+    }
+
+    // ---------- dark lock ----------
+
+    fun setDarkLock(on: Boolean) {
+        st.darkLockEnabled = on
+        bump()
+    }
+
+    fun setAppLimit(pkg: String, limitMin: Int) {
+        if (limitMin <= 0) st.appLimits.remove(pkg) else st.appLimits[pkg] = limitMin
+        bump()
+    }
+
+    // ---------- backup ----------
+
+    fun exportBackup(): String {
+        val json = stateJson(st).toString(2)
+        val name = "system-backup.json"
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues()
+                values.put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                values.put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/System")
+                val resolver = appCtx.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri == null) return "Could not create the backup file"
+                resolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) }
+                "Download/System/$name"
+            } else {
+                val dir = File(appCtx.getExternalFilesDir(null), "System")
+                dir.mkdirs()
+                val f = File(dir, name)
+                f.writeText(json)
+                f.absolutePath
+            }
+        } catch (e: Exception) {
+            "Export failed: ${e.message}"
+        }
+    }
+
+    fun importBackup(text: String): Boolean {
+        return try {
+            val j = JSONObject(text)
+            if (!j.has("level") || !j.has("daily")) return false
+            st = parseState(j)
+            bump()
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun resetAll() {
+        st = GameState()
+        notices.clear()
+        arise = null
+        bump()
+    }
+}

@@ -1,0 +1,402 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+OUT=gauntlet
+APK=gauntlet-apk/system.apk
+PKG=com.ace.system
+
+adb() { timeout "${ADB_TIMEOUT:-45}" adb "$@"; }
+
+mkdir -p "$OUT"
+ADB_TIMEOUT=90 adb wait-for-device
+adb shell input keyevent 82 || true
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell wm size 1080x2340 > "$OUT/wmsize.txt" 2>&1 || true
+sleep 2
+ADB_TIMEOUT=300 adb install -r "$APK" > "$OUT/install.txt" 2>&1 || { cat "$OUT/install.txt"; exit 1; }
+adb shell pm clear "$PKG" > "$OUT/clear.txt" 2>&1 || true
+adb logcat -c || true
+sleep 3
+
+SIZE=$(adb shell wm size | tr -d '\r' | grep -o '[0-9]*x[0-9]*' | tail -1)
+W=${SIZE%x*}
+H=${SIZE#*x}
+echo "screen ${W}x${H}" > "$OUT/screen.txt"
+: > "$OUT/checks.txt"
+: > "$OUT/taps.txt"
+
+check() {
+  local name="$1" needle="$2" file="$3"
+  if grep -qF -- "$needle" "$file" 2>/dev/null; then
+    echo "$name: YES" >> "$OUT/checks.txt"
+  else
+    echo "$name: NO" >> "$OUT/checks.txt"
+  fi
+}
+
+launch() {
+  adb shell am force-stop "$PKG" || true
+  sleep 1
+  adb shell am start -W -n "$PKG/.MainActivity" "$@" > "$OUT/last_start.txt" 2>&1 || true
+}
+
+shot() {
+  sleep "$2"
+  adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true
+  if [ ! -s "$OUT/$1.png" ]; then
+    sleep 2
+    adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true
+  fi
+  echo "shot $1"
+}
+
+dump_ui() {
+  rm -f "$OUT/$1.xml"
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  for _i in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+    adb pull /sdcard/ui.xml "$OUT/$1.xml" >/dev/null 2>&1 || true
+    if [ -s "$OUT/$1.xml" ]; then return 0; fi
+    sleep 2
+  done
+}
+
+kb_shown() {
+  if adb shell dumpsys input_method 2>/dev/null | tr -d '\r' | grep -q 'mInputShown=true'; then echo yes; else echo no; fi
+}
+
+kb_off() {
+  if [ "$(kb_shown)" = "yes" ]; then
+    adb shell input keyevent 4 || true
+    sleep 1
+    echo "keyboard closed with BACK" >> "$OUT/taps.txt"
+  fi
+}
+
+scroll_down() {
+  adb shell input swipe $((W / 2)) $((H * 78 / 100)) $((W / 2)) $((H * 38 / 100)) 320 || true
+  sleep 2
+}
+
+scroll_top() {
+  for _i in 1 2 3; do
+    adb shell input swipe $((W / 2)) $((H * 35 / 100)) $((W / 2)) $((H * 86 / 100)) 250 || true
+  done
+  sleep 2
+}
+
+tap_text() {
+  local want="$1"
+  local mode="${2:-exact}"
+  dump_ui last
+  local coords
+  coords=$(python3 - "$OUT/last.xml" "$want" "$mode" "$H" "$W" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+path, want, mode, H, W = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+try:
+    root = ET.parse(path).getroot()
+except Exception:
+    print(''); sys.exit(0)
+parent = {c: p for p in root.iter() for c in p}
+
+def own_bounds(n):
+    m = re.match(r'\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]', n.get('bounds') or '')
+    if not m:
+        return None
+    x1, y1, x2, y2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+    if x2 > x1 and y2 > y1:
+        return (x1, y1, x2, y2)
+    return None
+
+def bounds(n):
+    cur = n
+    for _ in range(6):
+        if cur is None:
+            return None
+        b = own_bounds(cur)
+        if b is not None:
+            return b
+        cur = parent.get(cur)
+    return None
+
+best_exact = None
+best_any = None
+for n in root.iter('node'):
+    txt = (n.get('text') or '').strip()
+    desc = (n.get('content-desc') or '').strip()
+    b = bounds(n)
+    if b is None:
+        continue
+    x1, y1, x2, y2 = b
+    cx, cy = (x1 + x2) // 2, (y1 + y2) // 2
+    if not (10 <= cx < W - 10 and 10 <= cy < H - 10):
+        continue
+    area = (x2 - x1) * (y2 - y1)
+    for cand in (txt, desc):
+        if not cand:
+            continue
+        if cand == want:
+            if best_exact is None or area > best_exact[0]:
+                best_exact = (area, cx, cy)
+        if mode != 'exact' and want.lower() in cand.lower():
+            if best_any is None or area > best_any[0]:
+                best_any = (area, cx, cy)
+best = best_exact if best_exact is not None else (best_any if mode != 'exact' else None)
+if best is not None:
+    print(f"{best[1]} {best[2]}")
+PY
+)
+  coords=$(echo "$coords" | tr -d '\r' | tail -1)
+  if [ -n "$coords" ]; then
+    adb shell input tap $coords
+    sleep 1
+    echo "tapped [$want] at $coords" | tee -a "$OUT/taps.txt"
+    return 0
+  else
+    echo "NOT FOUND: [$want]" | tee -a "$OUT/taps.txt"
+    return 1
+  fi
+}
+
+tap_scroll() {
+  local want="$1" tries="${2:-4}"
+  for _j in $(seq 1 "$tries"); do
+    if tap_text "$want" exact; then return 0; fi
+    scroll_down
+  done
+  return 1
+}
+
+# ---------- 1. onboarding ----------
+launch
+shot 01-onboarding 2
+dump_ui 01-onboarding
+check "onboarding qualifications" "QUALIFICATIONS" "$OUT/01-onboarding.xml"
+check "onboarding accept button" "ACCEPT THE SYSTEM" "$OUT/01-onboarding.xml"
+tap_text "ENTER YOUR NAME" exact || true
+sleep 1
+adb shell input text "Ace" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "ACCEPT THE SYSTEM" exact || true
+sleep 2
+shot 02-awakened 1
+dump_ui 02-awakened
+check "arise awakened" "AWAKENED" "$OUT/02-awakened.xml"
+check "awakened name" "ACE" "$OUT/02-awakened.xml"
+tap_text "TAP TO CONTINUE" exact || adb shell input tap $((W / 2)) $((H * 88 / 100))
+sleep 2
+
+# ---------- 2. status ----------
+shot 03-status 1
+dump_ui 03-status
+check "status name" "Ace" "$OUT/03-status.xml"
+check "status level" "LEVEL 1" "$OUT/03-status.xml"
+check "status attributes" "ATTRIBUTES" "$OUT/03-status.xml"
+check "status shadow" "SHADOW COMPANION" "$OUT/03-status.xml"
+check "status streak" "STREAK" "$OUT/03-status.xml"
+check "status ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/03-status.xml"
+
+# ---------- 3. quests ----------
+tap_text "QUESTS" exact || true
+sleep 2
+shot 04-quests 1
+dump_ui 04-quests
+check "quests daily" "DAILY QUEST" "$OUT/04-quests.xml"
+check "quests pushups" "PUSH-UPS" "$OUT/04-quests.xml"
+check "quests resets in" "RESETS IN" "$OUT/04-quests.xml"
+check "quests penalty" "PENALTY" "$OUT/04-quests.xml"
+tap_text "check Sit-ups" exact || true
+sleep 1
+tap_text "check Squats" exact || true
+sleep 1
+tap_text "check Run" exact || true
+sleep 2
+shot 04b-quests-partial 1
+# custom quest
+tap_scroll "ADD QUEST" 4 || true
+sleep 1
+dump_ui 04c-add-dialog
+check "add quest dialog" "NEW CUSTOM QUEST" "$OUT/04c-add-dialog.xml"
+tap_text "e.g. Read 10 pages" exact || true
+sleep 1
+adb shell input text "Read" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "HARD" exact || true
+sleep 1
+tap_text "CREATE QUEST" exact || true
+sleep 2
+tap_scroll "check custom Read" 3 || true
+sleep 2
+shot 04d-custom-done 1
+dump_ui 04d-custom-done
+check "custom quest row" "READ" "$OUT/04d-custom-done.xml"
+check "custom quest hard" "HARD" "$OUT/04d-custom-done.xml"
+# level 2 hits after 100 xp: sit 20 + squat 20 + run 25 + custom 35 = 100
+sleep 1
+shot 05-levelup 1
+dump_ui 05-levelup
+if grep -q "LEVEL UP\|RANK UP" "$OUT/05-levelup.xml"; then echo "arise level up: YES" >> "$OUT/checks.txt"; else echo "arise level up: NO" >> "$OUT/checks.txt"; fi
+tap_text "TAP TO CONTINUE" exact || adb shell input tap $((W / 2)) $((H * 88 / 100))
+sleep 2
+
+# ---------- 4. training ----------
+tap_text "TRAIN" exact || true
+sleep 2
+shot 06-train 1
+dump_ui 06-train
+check "train workout log" "WORKOUT LOG" "$OUT/06-train.xml"
+check "train log set" "LOG SET" "$OUT/06-train.xml"
+check "train pushups chip" "Push-ups" "$OUT/06-train.xml"
+tap_text "TYPE" exact || true
+sleep 1
+adb shell input text "30" || true
+sleep 1
+kb_off
+sleep 1
+tap_text "LOG SET" exact || true
+sleep 2
+dump_ui 06b-set-logged
+check "train set 1" "SET 1" "$OUT/06b-set-logged.xml"
+tap_text "FINISH WORKOUT" exact || adb shell input tap $((W / 2)) $((H * 70 / 100))
+sleep 3
+shot 06c-after-finish 1
+dump_ui 06c-check
+if grep -qF "TAP TO CONTINUE" "$OUT/06c-check.xml"; then
+  tap_text "TAP TO CONTINUE" exact || true
+  sleep 2
+fi
+tap_scroll "START TIMER" 4 || true
+sleep 1
+dump_ui 06d-timer-run
+check "timer running" "STOP TIMER" "$OUT/06d-timer-run.xml"
+tap_text "STOP TIMER" exact || true
+sleep 1
+tap_scroll "PERSONAL RECORDS" 5 || true
+sleep 1
+shot 06e-records 1
+dump_ui 06e-records
+check "train records" "PERSONAL RECORDS" "$OUT/06e-records.xml"
+check "train pr reps" "PR REPS" "$OUT/06e-records.xml"
+check "train pushups history" "PUSH-UPS" "$OUT/06e-records.xml"
+check "train progress" "PROGRESS" "$OUT/06e-records.xml"
+
+# ---------- 5. quests all complete ----------
+tap_text "QUESTS" exact || true
+sleep 2
+scroll_top
+shot 07-quests-done 1
+dump_ui 07-quests-done
+check "daily quest complete" "DAILY QUEST COMPLETE" "$OUT/07-quests-done.xml"
+check "daily streak secured" "STREAK 1 SECURED" "$OUT/07-quests-done.xml"
+
+# ---------- 6. focus gate (1 min) ----------
+tap_text "GATE" exact || true
+sleep 2
+shot 08-gate 1
+dump_ui 08-gate
+check "gate focus" "FOCUS GATE" "$OUT/08-gate.xml"
+check "gate rank label" "GATE RANK" "$OUT/08-gate.xml"
+check "gate start" "START GATE" "$OUT/08-gate.xml"
+tap_text "1 MIN" exact || true
+sleep 1
+tap_text "START GATE" exact || true
+sleep 4
+shot 09-gate-run 1
+dump_ui 09-gate-run
+check "gate running leave" "LEAVE GATE" "$OUT/09-gate-run.xml"
+check "gate running boss hp" "BOSS HP" "$OUT/09-gate-run.xml"
+check "gate running boss name" "GOBLIN SCOUT" "$OUT/09-gate-run.xml"
+GATE_OK=0
+for _i in $(seq 1 42); do
+  sleep 2
+  dump_ui 09b-gate-wait
+  if grep -qF "GATES 1 ·" "$OUT/09b-gate-wait.xml"; then GATE_OK=1; break; fi
+done
+shot 09c-gate-cleared 1
+dump_ui 09c-gate-cleared
+if [ "$GATE_OK" = "1" ]; then echo "gate cleared and counted: YES" >> "$OUT/checks.txt"; else echo "gate cleared and counted: NO" >> "$OUT/checks.txt"; fi
+check "gate history row" "E- GATE · 1 MIN" "$OUT/09c-gate-cleared.xml"
+
+# ---------- 7. armory ----------
+tap_text "ARMORY" exact || true
+sleep 2
+shot 10-armory 1
+dump_ui 10-armory
+check "armory coins" "COINS" "$OUT/10-armory.xml"
+check "armory shop" "SHOP" "$OUT/10-armory.xml"
+check "armory titles" "TITLES" "$OUT/10-armory.xml"
+check "armory rusty dagger" "RUSTY DAGGER" "$OUT/10-armory.xml"
+tap_scroll "buy Rusty Dagger" 5 || true
+sleep 2
+dump_ui 10b-armory-bought
+if grep -qF "RUSTY DAGGER" "$OUT/10b-armory-bought.xml" && (grep -qF "OWNED" "$OUT/10b-armory-bought.xml" || grep -qF "equip Rusty Dagger" "$OUT/10b-armory-bought.xml"); then
+  echo "armory rust dagger owned: YES" >> "$OUT/checks.txt"
+else
+  echo "armory rust dagger owned: NO" >> "$OUT/checks.txt"
+fi
+scroll_top
+tap_scroll "equip Rusty Dagger" 4 || true
+sleep 2
+shot 10c-armory-equipped 1
+dump_ui 10c-armory-equipped
+if grep -qF "RUSTY DAGGER" "$OUT/10c-armory-equipped.xml" && ! grep -qF "equip Rusty Dagger" "$OUT/10c-armory-equipped.xml"; then
+  echo "armory rust dagger equipped: YES" >> "$OUT/checks.txt"
+else
+  echo "armory rust dagger equipped: NO" >> "$OUT/checks.txt"
+fi
+
+# ---------- 8. settings, backup, dark lock ----------
+tap_text "MENU" exact || true
+sleep 2
+shot 11-settings 1
+dump_ui 11-settings
+check "settings title" "SETTINGS" "$OUT/11-settings.xml"
+check "settings export" "EXPORT BACKUP" "$OUT/11-settings.xml"
+check "settings import" "IMPORT BACKUP" "$OUT/11-settings.xml"
+check "settings dark lock button" "OPEN DARK LOCK" "$OUT/11-settings.xml"
+check "settings ask pally" "ASK PALLY ABOUT MY STATUS" "$OUT/11-settings.xml"
+check "settings version" "SYSTEM v1.0" "$OUT/11-settings.xml"
+tap_scroll "EXPORT BACKUP" 3 || true
+sleep 2
+adb shell ls /sdcard/Download/System 2>/dev/null | tr -d '\r' > "$OUT/export_ls.txt" || true
+if grep -qi "system-backup.json" "$OUT/export_ls.txt"; then echo "settings backup exported: YES" >> "$OUT/checks.txt"; else echo "settings backup exported: NO" >> "$OUT/checks.txt"; fi
+scroll_top
+tap_scroll "OPEN DARK LOCK" 3 || true
+sleep 3
+shot 12-lock 1
+dump_ui 12-lock
+check "lock title" "DARK LOCK" "$OUT/12-lock.xml"
+check "lock usage access" "USAGE ACCESS" "$OUT/12-lock.xml"
+check "lock overlay" "DRAW OVER OTHER APPS" "$OUT/12-lock.xml"
+check "lock grant usage" "grant USAGE ACCESS" "$OUT/12-lock.xml"
+check "lock daily limits" "DAILY LIMITS" "$OUT/12-lock.xml"
+tap_text "BACK" exact || true
+sleep 2
+tap_text "BACK" exact || true
+sleep 2
+
+# ---------- 9. final status ----------
+tap_text "STATUS" exact || true
+sleep 2
+scroll_top
+shot 13-status-final 1
+dump_ui 13-status-final
+check "status level 2" "LEVEL 2" "$OUT/13-status-final.xml"
+check "status points after level up" "3 POINTS" "$OUT/13-status-final.xml"
+
+# ---------- logs ----------
+adb logcat -d | grep -i "FATAL EXCEPTION" > "$OUT/crash.txt" || true
+adb logcat -d > "$OUT/logcat.txt" || true
+PID=$(adb shell pidof "$PKG" | tr -d '\r' || true)
+echo "pid: $PID" > "$OUT/pid.txt"
+if [ -n "$PID" ]; then echo "app alive at end: YES" >> "$OUT/checks.txt"; else echo "app alive at end: NO" >> "$OUT/checks.txt"; fi
+if [ -s "$OUT/crash.txt" ]; then echo "crash: YES" >> "$OUT/checks.txt"; else echo "crash: NO" >> "$OUT/checks.txt"; fi
+echo "--- checks ---"
+cat "$OUT/checks.txt" || true
+echo "--- taps ---"
+cat "$OUT/taps.txt" || true
+exit 0
