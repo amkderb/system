@@ -1,0 +1,30 @@
+name: Apply System 1.0
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch and extract 1.0
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/up
+          gh release download latest --repo "${{ github.repository }}" --pattern system-src-1.tar.gz --dir /tmp/up --clobber
+          tar xzf /tmp/up/system-src-1.tar.gz -C .
+      - name: Remove this workflow
+        run: rm -f .github/workflows/apply1.yml
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing changed"; exit 0; fi
+          git commit -m "System 1.0: first full build (status, quests, training, focus gate, armory, dark lock, settings, backup, arise)"
+          git push origin HEAD:main
